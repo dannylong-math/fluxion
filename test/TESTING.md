@@ -16,7 +16,7 @@ copy from it.
   using namespace boost::ut;
 
   const suite<"<unit>"> <unit>_suite = [] {
-    tag("fn:myproject::lerp") / "endpoints are exact"_test = [] { /* ... */ };
+    tag("fn:fluxion::lerp") / "endpoints are exact"_test = [] { /* ... */ };
   };
   }// namespace
   ```
@@ -30,7 +30,7 @@ copy from it.
   | `constexpr_tests` | `STATIC_EXPECT(...)` tests: a `static_assert`, so they pass if the target builds. |
   | `relaxed_constexpr_tests` | The same files checked at run time, so a failing one builds and can be debugged. |
 
-  Add a new file to the right `myproject_add_test(...)` list.
+  Add a new file to the right `fluxion_add_test(...)` list.
 
 - For a new function: make it `constexpr` if it can be, and test it with
   `STATIC_EXPECT` first. Build and run `relaxed_constexpr_tests` before
@@ -41,7 +41,7 @@ copy from it.
 ## Naming and tags
 
 - **Tag every test case with the function it tests:** `tag("fn:<qualified
-  name>")`, for example `tag("fn:myproject::lerp")`. A test case that covers
+  name>")`, for example `tag("fn:fluxion::lerp")`. A test case that covers
   two functions gets two tags. The tags let you run the tests of one
   function, and tools count the tests of each function by them.
 - **Tag slow test cases** (over about 100 ms) with `tag("slow")`.
@@ -72,7 +72,7 @@ bare numbers elsewhere as magic numbers.
 
    ```bash
    cmake --build out/build/unixlike-gcc-debug --target tests
-   out/build/unixlike-gcc-debug/test/tests fn:myproject::lerp
+   out/build/unixlike-gcc-debug/test/tests fn:fluxion::lerp
    ```
 
    Other filters: `'!slow'` skips slow tests; the name of a test case runs

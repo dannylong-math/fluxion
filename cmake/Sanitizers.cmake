@@ -1,5 +1,5 @@
 function(
-  myproject_enable_sanitizers
+  fluxion_enable_sanitizers
   project_name
   ENABLE_SANITIZER_ADDRESS
   ENABLE_SANITIZER_LEAK
@@ -19,7 +19,7 @@ function(
       # -fsanitize=leak on macOS, including arm64). On Apple, leak detection
       # is provided by AddressSanitizer with ASAN_OPTIONS=detect_leaks=1.
       if(APPLE)
-        message(WARNING "Leak sanitizer is not supported on Apple platforms; ignoring myproject_ENABLE_SANITIZER_LEAK")
+        message(WARNING "Leak sanitizer is not supported on Apple platforms; ignoring fluxion_ENABLE_SANITIZER_LEAK")
       else()
         list(APPEND SANITIZERS "leak")
       endif()
@@ -31,7 +31,7 @@ function(
 
     if(${ENABLE_SANITIZER_THREAD})
       if("address" IN_LIST SANITIZERS OR "leak" IN_LIST SANITIZERS)
-        message(${myproject_WARNING_TYPE} "Thread sanitizer does not work with Address and Leak sanitizer enabled")
+        message(${fluxion_WARNING_TYPE} "Thread sanitizer does not work with Address and Leak sanitizer enabled")
       else()
         list(APPEND SANITIZERS "thread")
       endif()
@@ -44,7 +44,7 @@ function(
       if("address" IN_LIST SANITIZERS
          OR "thread" IN_LIST SANITIZERS
          OR "leak" IN_LIST SANITIZERS)
-        message(${myproject_WARNING_TYPE} "Memory sanitizer does not work with Address, Thread or Leak sanitizer enabled")
+        message(${fluxion_WARNING_TYPE} "Memory sanitizer does not work with Address, Thread or Leak sanitizer enabled")
       else()
         list(APPEND SANITIZERS "memory")
       endif()
@@ -57,7 +57,7 @@ function(
        OR ${ENABLE_SANITIZER_UNDEFINED_BEHAVIOR}
        OR ${ENABLE_SANITIZER_THREAD}
        OR ${ENABLE_SANITIZER_MEMORY})
-      message(${myproject_WARNING_TYPE} "MSVC only supports address sanitizer")
+      message(${fluxion_WARNING_TYPE} "MSVC only supports address sanitizer")
     endif()
   endif()
 

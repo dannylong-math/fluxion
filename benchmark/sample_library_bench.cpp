@@ -1,6 +1,6 @@
 #include <nanobench.h>
 
-#include <myproject/sample_library.hpp>
+#include <fluxion/sample_library.hpp>
 
 #include "benchmarks.hpp"
 

@@ -1,4 +1,4 @@
-macro(myproject_enable_cppcheck WARNINGS_AS_ERRORS CPPCHECK_OPTIONS)
+macro(fluxion_enable_cppcheck WARNINGS_AS_ERRORS CPPCHECK_OPTIONS)
   find_program(CPPCHECK cppcheck)
   if(CPPCHECK)
 
@@ -47,11 +47,11 @@ macro(myproject_enable_cppcheck WARNINGS_AS_ERRORS CPPCHECK_OPTIONS)
       list(APPEND CMAKE_CXX_CPPCHECK --error-exitcode=2)
     endif()
   else()
-    message(${myproject_WARNING_TYPE} "cppcheck was requested but not found. Install it; do not disable the check.")
+    message(${fluxion_WARNING_TYPE} "cppcheck was requested but not found. Install it; do not disable the check.")
   endif()
 endmacro()
 
-macro(myproject_enable_clang_tidy target WARNINGS_AS_ERRORS)
+macro(fluxion_enable_clang_tidy target WARNINGS_AS_ERRORS)
 
   # Prefer the clang-tidy that ships with the compiler, so both agree on the
   # language features and warnings they understand.
@@ -115,15 +115,15 @@ macro(myproject_enable_clang_tidy target WARNINGS_AS_ERRORS)
     message(STATUS "Setting clang-tidy globally")
     set(CMAKE_CXX_CLANG_TIDY ${CLANG_TIDY_OPTIONS})
   else()
-    message(${myproject_WARNING_TYPE} "clang-tidy was requested but not found. Install it; do not disable the check.")
+    message(${fluxion_WARNING_TYPE} "clang-tidy was requested but not found. Install it; do not disable the check.")
   endif()
 endmacro()
 
-macro(myproject_enable_include_what_you_use)
+macro(fluxion_enable_include_what_you_use)
   find_program(INCLUDE_WHAT_YOU_USE include-what-you-use)
   if(INCLUDE_WHAT_YOU_USE)
     set(CMAKE_CXX_INCLUDE_WHAT_YOU_USE ${INCLUDE_WHAT_YOU_USE})
   else()
-    message(${myproject_WARNING_TYPE} "include-what-you-use was requested but not found. Install it; do not disable the check.")
+    message(${fluxion_WARNING_TYPE} "include-what-you-use was requested but not found. Install it; do not disable the check.")
   endif()
 endmacro()

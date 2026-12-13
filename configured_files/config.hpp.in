@@ -1,11 +1,11 @@
-#ifndef myproject_CONFIG_HPP
-#define myproject_CONFIG_HPP
+#ifndef fluxion_CONFIG_HPP
+#define fluxion_CONFIG_HPP
 
 #include <string_view>
 
 // this is a basic example of how a CMake configured file might look
 // in this particular case, we are using it to expose the version number of the project
-namespace myproject::cmake {
+namespace fluxion::cmake {
 inline constexpr std::string_view project_name = "@PROJECT_NAME@";
 inline constexpr std::string_view project_version = "@PROJECT_VERSION@";
 inline constexpr int project_version_major { @PROJECT_VERSION_MAJOR@ };
@@ -13,6 +13,6 @@ inline constexpr int project_version_minor { @PROJECT_VERSION_MINOR@ };
 inline constexpr int project_version_patch { @PROJECT_VERSION_PATCH@ };
 inline constexpr int project_version_tweak { @PROJECT_VERSION_TWEAK@ };
 inline constexpr std::string_view git_sha = "@GIT_SHA@";
-}// namespace myproject::cmake
+}// namespace fluxion::cmake
 
 #endif

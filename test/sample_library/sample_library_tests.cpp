@@ -1,7 +1,7 @@
 #include <boost/ut.hpp>
 
 #include <internal_use_only/config.hpp>
-#include <myproject/sample_library.hpp>
+#include <fluxion/sample_library.hpp>
 
 #include <array>
 
@@ -23,6 +23,6 @@ const suite<"sample_library"> sample_library_suite = [] {
     expect(factorial(input) == factorial_constexpr(input)) << "input=" << input;
   } | inputs;
 
-  "project version is configured"_test = [] { expect(not myproject::cmake::project_version.empty()); };
+  "project version is configured"_test = [] { expect(not fluxion::cmake::project_version.empty()); };
 };
 }// namespace

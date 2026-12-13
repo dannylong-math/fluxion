@@ -1,14 +1,14 @@
 # Install rules and a CMake config package, so that an installed copy can be
 # used with
 #
-#   find_package(myproject CONFIG REQUIRED)
-#   target_link_libraries(app PRIVATE myproject::sample_library)
+#   find_package(fluxion CONFIG REQUIRED)
+#   target_link_libraries(app PRIVATE fluxion::sample_library)
 #
-#   myproject_package_project(TARGETS <targets...>)
+#   fluxion_package_project(TARGETS <targets...>)
 #
 # Installs the targets, the headers in include/ and the generated headers
 # in <build dir>/include/. Uses only modules that ship with CMake.
-function(myproject_package_project)
+function(fluxion_package_project)
   cmake_parse_arguments(PARSE_ARGV 0 arg "" "" "TARGETS")
 
   include(GNUInstallDirs)

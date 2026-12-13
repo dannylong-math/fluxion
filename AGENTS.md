@@ -12,7 +12,7 @@ switched on.
 
 1. **Never disable a tool, a warning or a check to make a build pass.** Fix
    the code. That includes `-Wno-...`, `NOLINT`, `cppcheck-suppress`, editing
-   `.clang-tidy`, and switching off a `myproject_ENABLE_*` option. If you
+   `.clang-tidy`, and switching off a `fluxion_ENABLE_*` option. If you
    believe a diagnostic is a false positive, stop and say so; do not
    suppress it yourself.
 2. **Never work around a missing tool.** Configuration fails on purpose when
@@ -31,10 +31,10 @@ switched on.
 | Path | Contents |
 | --- | --- |
 | `CMakeLists.txt` | Project definition, the Clang-only switch |
-| `ProjectOptions.cmake` | Every `myproject_*` option and its default |
+| `ProjectOptions.cmake` | Every `fluxion_*` option and its default |
 | `Dependencies.cmake` | External dependencies, fetched with CPM |
 | `cmake/` | One module per tool: warnings, sanitizers, static analysis, coverage, lizard, packaging |
-| `include/myproject/` | Public headers |
+| `include/fluxion/` | Public headers |
 | `src/` | Library sources, one directory per library |
 | `test/` | Unit tests (boost-ext/ut); `test/TESTING.md` explains how to write them |
 | `benchmark/` | nanobench microbenchmarks, built by the `bench` preset |
@@ -52,7 +52,7 @@ cmake --build out/build/unixlike-clang-debug
 ctest --test-dir out/build/unixlike-clang-debug --output-on-failure
 ```
 
-If `CMakeLists.txt` contains `set(myproject_CLANG_ONLY ON)` the project only
+If `CMakeLists.txt` contains `set(fluxion_CLANG_ONLY ON)` the project only
 builds with Clang. Use the `*-clang-*` presets and `coverage-clang`; do not
 try to make it build with GCC.
 
@@ -137,7 +137,7 @@ out/build/bench/benchmark/benchmarks > results.json   # table on stderr
 Put the benchmarks of a source unit in `benchmark/<unit>_bench.cpp` and call
 them from `benchmark/benchmarks.cpp`. **Name each benchmark after the
 qualified function it measures**, optionally followed by `/` and the input
-(`myproject::dot/1024`); tools match results to functions by that name. Pass
+(`fluxion::dot/1024`); tools match results to functions by that name. Pass
 inputs and results through `ankerl::nanobench::doNotOptimizeAway` so the
 compiler cannot fold the work away. Never change a benchmark's inputs to make
 a result look better.
@@ -180,10 +180,10 @@ test that would catch that change. The run ends with `Mutation score: N%`.
 ## CMake
 
 - Set properties on targets (`target_*` commands), not globally.
-- A new library links `myproject::myproject_options` and calls
-  `myproject_enable_warnings(<target>)`, as `src/sample_library` does.
-- Targets are exported in the `myproject::` namespace. Add targets that
-  should be installed to `myproject_package_project` in `CMakeLists.txt`.
+- A new library links `fluxion::fluxion_options` and calls
+  `fluxion_enable_warnings(<target>)`, as `src/sample_library` does.
+- Targets are exported in the `fluxion::` namespace. Add targets that
+  should be installed to `fluxion_package_project` in `CMakeLists.txt`.
 
 ## C++
 

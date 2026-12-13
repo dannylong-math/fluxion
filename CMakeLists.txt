@@ -21,20 +21,20 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # Set this to ON for a project that only builds with Clang, for example one
 # that uses the Enzyme plugin. Configuring with any other compiler then stops
 # with an error, and CI (which reads this exact line) drops its GCC jobs.
-set(myproject_CLANG_ONLY OFF)
+set(fluxion_CLANG_ONLY OFF)
 
 # Set the project name and language
 project(
-  myproject
+  fluxion
   VERSION 0.0.1
   DESCRIPTION ""
-  HOMEPAGE_URL "%%myurl%%"
+  HOMEPAGE_URL "https://github.com/dannylong-math/fluxion"
   LANGUAGES CXX C)
 
-if(myproject_CLANG_ONLY AND NOT CMAKE_CXX_COMPILER_ID MATCHES ".*Clang")
+if(fluxion_CLANG_ONLY AND NOT CMAKE_CXX_COMPILER_ID MATCHES ".*Clang")
   message(
     FATAL_ERROR
-      "myproject only builds with Clang, but the C++ compiler is ${CMAKE_CXX_COMPILER_ID} (${CMAKE_CXX_COMPILER}). "
+      "fluxion only builds with Clang, but the C++ compiler is ${CMAKE_CXX_COMPILER_ID} (${CMAKE_CXX_COMPILER}). "
       "Configure with a *-clang-* preset, or pass -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ in a fresh build directory."
   )
 endif()
@@ -42,21 +42,21 @@ endif()
 include(cmake/PreventInSourceBuilds.cmake)
 include(ProjectOptions.cmake)
 
-myproject_setup_options()
+fluxion_setup_options()
 
 # A requested tool that is missing is an error when warnings are errors,
 # so that a check is never skipped silently.
-if(myproject_WARNINGS_AS_ERRORS)
-  set(myproject_WARNING_TYPE SEND_ERROR)
+if(fluxion_WARNINGS_AS_ERRORS)
+  set(fluxion_WARNING_TYPE SEND_ERROR)
 else()
-  set(myproject_WARNING_TYPE WARNING)
+  set(fluxion_WARNING_TYPE WARNING)
 endif()
 
-myproject_global_options()
+fluxion_global_options()
 include(Dependencies.cmake)
-myproject_setup_dependencies()
+fluxion_setup_dependencies()
 
-myproject_local_options()
+fluxion_local_options()
 
 # don't know if this should be set globally from here or not...
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
@@ -70,10 +70,10 @@ string(
             8
             GIT_SHORT_SHA)
 
-target_compile_features(myproject_options INTERFACE cxx_std_${CMAKE_CXX_STANDARD})
+target_compile_features(fluxion_options INTERFACE cxx_std_${CMAKE_CXX_STANDARD})
 
-add_library(myproject::myproject_options ALIAS myproject_options)
-add_library(myproject::myproject_warnings ALIAS myproject_warnings)
+add_library(fluxion::fluxion_options ALIAS fluxion_options)
+add_library(fluxion::fluxion_warnings ALIAS fluxion_warnings)
 
 # configure files based on CMake configuration options
 add_subdirectory(configured_files)
@@ -93,18 +93,18 @@ if(BUILD_TESTING)
   add_subdirectory(test)
 endif()
 
-if(myproject_BUILD_BENCHMARKS)
+if(fluxion_BUILD_BENCHMARKS)
   add_subdirectory(benchmark)
 endif()
 
-if(myproject_ENABLE_DOXYGEN)
+if(fluxion_ENABLE_DOXYGEN)
   include(cmake/Doxygen.cmake)
-  myproject_enable_doxygen("")
+  fluxion_enable_doxygen("")
 endif()
 
-if(myproject_BUILD_FUZZ_TESTS)
+if(fluxion_BUILD_FUZZ_TESTS)
   message(STATUS "Building fuzz tests with libFuzzer https://www.llvm.org/docs/LibFuzzer.html")
-  if(NOT myproject_ENABLE_SANITIZER_ADDRESS AND NOT myproject_ENABLE_SANITIZER_THREAD)
+  if(NOT fluxion_ENABLE_SANITIZER_ADDRESS AND NOT fluxion_ENABLE_SANITIZER_THREAD)
     message(WARNING "You need asan or tsan enabled for meaningful fuzz testing")
   endif()
   add_subdirectory(fuzz_test)
@@ -125,11 +125,11 @@ endif()
 include(cmake/PackageProject.cmake)
 
 # Add other targets that you want installed here
-myproject_package_project(
+fluxion_package_project(
   TARGETS
   sample_library
-  myproject_options
-  myproject_warnings)
+  fluxion_options
+  fluxion_warnings)
 
 # Experience shows that explicit package naming can help make it easier to sort
 # out potential ABI related issues before they start, while helping you

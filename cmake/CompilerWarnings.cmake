@@ -3,7 +3,7 @@
 # https://github.com/lefticus/cppbestpractices/blob/master/02-Use_the_Tools_Available.md
 
 function(
-  myproject_set_project_warnings
+  fluxion_set_project_warnings
   project_name
   MSVC_WARNINGS
   CLANG_WARNINGS
@@ -108,10 +108,10 @@ function(
 endfunction()
 
 # Link the project warnings into a target and treat them as errors when
-# myproject_WARNINGS_AS_ERRORS is ON. Uses the COMPILE_WARNING_AS_ERROR
+# fluxion_WARNINGS_AS_ERRORS is ON. Uses the COMPILE_WARNING_AS_ERROR
 # property, so `cmake --compile-no-warning-as-error` can switch it off
 # for a single configure without editing any file.
-function(myproject_enable_warnings target)
-  target_link_libraries(${target} PRIVATE myproject::myproject_warnings)
-  set_property(TARGET ${target} PROPERTY COMPILE_WARNING_AS_ERROR "${myproject_WARNINGS_AS_ERRORS}")
+function(fluxion_enable_warnings target)
+  target_link_libraries(${target} PRIVATE fluxion::fluxion_warnings)
+  set_property(TARGET ${target} PROPERTY COMPILE_WARNING_AS_ERROR "${fluxion_WARNINGS_AS_ERRORS}")
 endfunction()

@@ -11,9 +11,9 @@
 # Install the Mull package that matches the Clang major version from
 # https://github.com/mull-project/mull/releases. mull.yml (repo root) picks
 # the mutators and excludes tests and dependencies.
-function(myproject_enable_mutation target)
+function(fluxion_enable_mutation target)
   if(NOT CMAKE_CXX_COMPILER_ID MATCHES ".*Clang")
-    message(${myproject_WARNING_TYPE} "Mutation testing with Mull needs Clang")
+    message(${fluxion_WARNING_TYPE} "Mutation testing with Mull needs Clang")
     return()
   endif()
   string(REGEX MATCH "^[0-9]+" _major "${CMAKE_CXX_COMPILER_VERSION}")
@@ -23,7 +23,7 @@ function(myproject_enable_mutation target)
     PATHS /usr/lib /usr/local/lib /opt/homebrew/lib)
   find_program(MULL_RUNNER NAMES mull-runner-${_major})
   if(NOT MULL_PLUGIN OR NOT MULL_RUNNER)
-    message(${myproject_WARNING_TYPE}
+    message(${fluxion_WARNING_TYPE}
             "Mull for Clang ${_major} was requested but not found. Install the package from https://github.com/mull-project/mull/releases; do not disable the check.")
     return()
   endif()
@@ -35,7 +35,7 @@ function(myproject_enable_mutation target)
     mutation
     COMMAND
       ${CMAKE_COMMAND} "-DRUNNER=${MULL_RUNNER}"
-      "-DBINARIES=$<JOIN:$<GENEX_EVAL:$<TARGET_PROPERTY:mutation,myproject_TEST_BINARIES>>,|>" -P
+      "-DBINARIES=$<JOIN:$<GENEX_EVAL:$<TARGET_PROPERTY:mutation,fluxion_TEST_BINARIES>>,|>" -P
       "${PROJECT_SOURCE_DIR}/cmake/RunMutation.cmake"
     WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
     USES_TERMINAL

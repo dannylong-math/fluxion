@@ -3,7 +3,7 @@ include(cmake/CPM.cmake)
 # Done as a function so that updates to variables like
 # CMAKE_CXX_FLAGS don't propagate out to other
 # targets
-function(myproject_setup_dependencies)
+function(fluxion_setup_dependencies)
 
   # For each dependency, see if it's
   # already been provided to us by a parent project.
@@ -34,7 +34,7 @@ function(myproject_setup_dependencies)
 
   # Microbenchmarks (benchmark/), only in the `bench` preset.
   if(PROJECT_IS_TOP_LEVEL
-     AND myproject_BUILD_BENCHMARKS
+     AND fluxion_BUILD_BENCHMARKS
      AND NOT TARGET nanobench)
     cpmaddpackage(
       NAME

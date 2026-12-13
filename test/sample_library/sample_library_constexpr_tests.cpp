@@ -1,6 +1,6 @@
 #include <boost/ut.hpp>
 
-#include <myproject/sample_library.hpp>
+#include <fluxion/sample_library.hpp>
 
 #include "../static_expect.hpp"
 

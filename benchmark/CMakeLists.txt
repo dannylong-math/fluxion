@@ -5,9 +5,9 @@
 #
 # The executable prints the results as JSON on stdout and a readable table on
 # stderr. Name each benchmark after the qualified function it measures,
-# optionally followed by '/' and the input: `myproject::dot/1024`. Tools
+# optionally followed by '/' and the input: `fluxion::dot/1024`. Tools
 # (agentboard) match results to functions by that name.
 add_executable(benchmarks benchmarks.cpp sample_library_bench.cpp)
-target_link_libraries(benchmarks PRIVATE myproject::myproject_options myproject::sample_library nanobench)
-myproject_enable_warnings(benchmarks)
-myproject_configure_linker(benchmarks)
+target_link_libraries(benchmarks PRIVATE fluxion::fluxion_options fluxion::sample_library nanobench)
+fluxion_enable_warnings(benchmarks)
+fluxion_configure_linker(benchmarks)

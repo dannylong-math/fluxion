@@ -6,7 +6,7 @@
 
 // Shared main for every test executable (see test/TESTING.md).
 // Tagged tests only run when a tag filter matches, so run everything by
-// default; a command-line pattern (`./tests fn:myproject::lerp`,
+// default; a command-line pattern (`./tests fn:fluxion::lerp`,
 // `./tests '!slow'`) replaces that default.
 int main(int argc, const char **argv)
 {

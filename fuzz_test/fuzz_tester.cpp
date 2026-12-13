@@ -3,7 +3,7 @@
 #include <cstdlib>
 #include <iterator>
 
-#include <myproject/sample_library.hpp>
+#include <fluxion/sample_library.hpp>
 
 // Maps the fuzzer's bytes onto the small range of inputs for which the result fits in an int.
 [[nodiscard]] static int checked_factorial(const std::uint8_t *Data, std::size_t Size)

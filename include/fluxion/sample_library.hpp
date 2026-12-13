@@ -4,7 +4,7 @@
 /// @file
 /// @brief Factorials, the template's example library.
 
-#include <myproject/sample_library_export.hpp>
+#include <fluxion/sample_library_export.hpp>
 
 /// @brief Computes `input!` at run time.
 /// @param input Non-negative number; values above 12 overflow `int`.
