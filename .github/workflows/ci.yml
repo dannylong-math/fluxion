@@ -1,0 +1,113 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Compiler versions. GCC comes from the gcc:<version> container image.
+  GCC_IMAGE: "gcc:16"
+  LLVM_VERSION: "23"
+
+jobs:
+  config:
+    name: Pick compilers
+    runs-on: ubuntu-latest
+    outputs:
+      compilers: ${{ steps.pick.outputs.compilers }}
+      coverage_compiler: ${{ steps.pick.outputs.coverage_compiler }}
+      gcc_image: ${{ env.GCC_IMAGE }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # A project marked Clang-only in CMakeLists.txt is not built with GCC
+      - name: Read the Clang-only switch from CMakeLists.txt
+        id: pick
+        run: |
+          if grep -Eq '^set\([A-Za-z0-9_]+_CLANG_ONLY ON\)' CMakeLists.txt; then
+            echo 'compilers=["clang"]' >> "$GITHUB_OUTPUT"
+            echo 'coverage_compiler=clang' >> "$GITHUB_OUTPUT"
+          else
+            echo 'compilers=["gcc","clang"]' >> "$GITHUB_OUTPUT"
+            echo 'coverage_compiler=gcc' >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    name: ${{ matrix.compiler }} ${{ matrix.build_type }}
+    needs: config
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ matrix.compiler == 'gcc' && needs.config.outputs.gcc_image || 'ubuntu:24.04' }}
+      # the sanitizers need ptrace and an unrestricted address space layout
+      options: --cap-add=SYS_PTRACE --security-opt seccomp=unconfined
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: ${{ fromJson(needs.config.outputs.compilers) }}
+        build_type:
+          - Debug
+          - Release
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install toolchain
+        run: .github/scripts/setup-toolchain.sh ${{ matrix.compiler }} ${{ env.LLVM_VERSION }}
+
+      # The default configuration is the strict one: warnings as errors,
+      # sanitizers, clang-tidy, cppcheck and hardening.
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DGIT_SHA=${{ github.sha }}
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  coverage:
+    name: coverage
+    needs: config
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ needs.config.outputs.coverage_compiler == 'gcc' && needs.config.outputs.gcc_image || 'ubuntu:24.04' }}
+      options: --cap-add=SYS_PTRACE --security-opt seccomp=unconfined
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install toolchain
+        run: .github/scripts/setup-toolchain.sh ${{ needs.config.outputs.coverage_compiler }} ${{ env.LLVM_VERSION }}
+
+      - name: Build, test and report coverage
+        run: cmake --workflow --preset coverage
+
+      - name: Add the coverage table to the job summary
+        if: always()
+        run: |
+          if [ -f out/build/coverage/coverage/coverage.txt ]; then
+            { echo '```'; cat out/build/coverage/coverage/coverage.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: coverage-report
+          path: out/build/coverage/coverage
+          if-no-files-found: ignore
+
+  format:
+    name: clang-format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check formatting
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          ~/.local/bin/uv tool install "clang-format==${LLVM_VERSION}.*"
+          git ls-files '*.cpp' '*.hpp' '*.h' '*.c' | xargs ~/.local/bin/clang-format --dry-run --Werror

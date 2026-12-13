@@ -1,0 +1,82 @@
+# Runs once in a repository created from this template: renames the
+# placeholder project `myproject` after the new repository, installs its
+# README, removes the template-only files and commits the result.
+#
+# In the template repository itself it only rehearses the rename with a
+# deliberately awkward name and checks that the result still builds.
+#
+# After it has done its job it does nothing, and can be deleted.
+
+name: Template Janitor
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  template-cleanup:
+    name: Cleanup after create
+    runs-on: ubuntu-latest
+    env:
+      TEMPLATE_REPOSITORY_NAME: cpp-template
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check whether the cleanup is still to do
+        id: check
+        run: |
+          if [ -d .github/template ]; then echo "todo=true" >> "$GITHUB_OUTPUT"; else echo "todo=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Read repository metadata
+        if: steps.check.outputs.todo == 'true'
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}" > "$RUNNER_TEMP/repo.json"
+          jq -r '.description // ""' "$RUNNER_TEMP/repo.json" > "$RUNNER_TEMP/description.txt"
+          echo "url=$(jq -r .html_url "$RUNNER_TEMP/repo.json")" >> "$GITHUB_OUTPUT"
+          if [ "$(jq -r .is_template "$RUNNER_TEMP/repo.json")" = "true" ] \
+             || [ "${{ github.event.repository.name }}" = "$TEMPLATE_REPOSITORY_NAME" ] \
+             || [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "rehearsal=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "rehearsal=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Rename the project (rehearsal with an awkward name)
+        if: steps.check.outputs.todo == 'true' && steps.meta.outputs.rehearsal == 'true'
+        run: |
+          python3 .github/template/rename.py "${{ github.repository_owner }}" "my-unsafe.project" "${{ steps.meta.outputs.url }}" \
+            'Unsafe because of "quotes", unbalanced "quotes, $VARIABLES, | pipes and \ backslashes'
+
+      - name: Rename the project
+        if: steps.check.outputs.todo == 'true' && steps.meta.outputs.rehearsal == 'false'
+        run: |
+          python3 .github/template/rename.py "${{ github.repository_owner }}" "${{ github.event.repository.name }}" \
+            "${{ steps.meta.outputs.url }}" "$(cat "$RUNNER_TEMP/description.txt")"
+
+      - name: Show the changes
+        if: steps.check.outputs.todo == 'true'
+        run: git status --short && git diff
+
+      - name: Check that the renamed project still configures and builds
+        if: steps.check.outputs.todo == 'true'
+        run: |
+          cmake -S . -B "$RUNNER_TEMP/build" -DCMAKE_BUILD_TYPE=Debug "-D${SAFE_PROJECT}_PACKAGING_MAINTAINER_MODE=ON"
+          cmake --build "$RUNNER_TEMP/build"
+          ctest --test-dir "$RUNNER_TEMP/build" --output-on-failure
+
+      - name: Commit and push
+        if: steps.check.outputs.todo == 'true' && steps.meta.outputs.rehearsal == 'false'
+        run: |
+          git config user.name "Template Janitor"
+          git config user.email "template.janitor@example.com"
+          git add -A
+          git commit -m "Cleanup template and initialize repository"
+          git push

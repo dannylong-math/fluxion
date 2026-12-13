@@ -1,0 +1,6 @@
+# Tests use the parent configuration, with one exception: boost-ext/ut
+# registers test cases through global `suite` objects, whose initialization
+# allocates and so "may throw". That is how ut works, not a bug in a test.
+InheritParentConfig: true
+Checks: "-cert-err58-cpp,
+        -bugprone-throwing-static-initialization"

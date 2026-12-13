@@ -1,0 +1,8 @@
+# Mull settings for `cmake --workflow --preset mutation` (cmake/Mull.cmake).
+mutators:
+  - cxx_all
+excludePaths:
+  - .*/test/.*
+  - .*/_deps/.*
+  - .*/out/.*
+timeout: 10000
