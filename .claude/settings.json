@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/tools/pipeline/pipeline.py\" hook-stop",
+            "timeout": 1800
+          }
+        ]
+      }
+    ]
+  }
+}

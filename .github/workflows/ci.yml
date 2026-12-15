@@ -2,6 +2,8 @@ name: ci
 
 on:
   pull_request:
+    # labeled and unlabeled: a `workflow:<name>` label decides which gates run
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches:
       - main
@@ -79,6 +81,8 @@ jobs:
       options: --cap-add=SYS_PTRACE --security-opt seccomp=unconfined
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Install toolchain
         run: .github/scripts/setup-toolchain.sh ${{ needs.config.outputs.coverage_compiler }} ${{ env.LLVM_VERSION }}
@@ -93,12 +97,67 @@ jobs:
             { echo '```'; cat out/build/coverage/coverage/coverage.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      # The per-function table goes to the job summary too, and
+      # functions.json is kept as an artifact for tools.
+      - name: Function index
+        if: always()
+        run: |
+          if [ -d out/build/coverage/coverage/raw ]; then
+            # uv (installed with the toolchain) provides a recent Python
+            uv run --no-project --python 3.13 tools/pipeline/pipeline.py index --coverage out/build/coverage/coverage/raw --out out/functions
+          fi
+
+      # The gates of the PR's workflow, named by a `workflow:<name>` label
+      # (`default` without one). A failing gate fails this job; a gate that
+      # needs a reviewer's approval is reported as a warning.
+      - name: Gates
+        if: github.event_name == 'pull_request'
+        env:
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          workflow=default
+          for label in $LABELS; do
+            case "$label" in workflow:*) workflow="${label#workflow:}" ;; esac
+          done
+          uv run --no-project --python 3.13 tools/pipeline/pipeline.py gate --workflow "$workflow" \
+            --base "origin/$BASE_REF" --head "$HEAD_SHA" --index out/functions/functions.json
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: function-index
+          path: out/functions
+          if-no-files-found: ignore
+
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: coverage-report
           path: out/build/coverage/coverage
           if-no-files-found: ignore
+
+  pipeline:
+    name: pipeline tools and PR size
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install Doxygen
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends doxygen
+
+      - name: Test the pipeline tools
+        run: python3 -m unittest discover -s tools/pipeline/tests -t tools/pipeline -v
+
+      # Reports a PR that is over the budget in .github/pipeline.toml as a
+      # warning; it does not fail the build.
+      - name: PR size
+        if: github.event_name == 'pull_request'
+        run: python3 tools/pipeline/pipeline.py pr-size --base "origin/${{ github.base_ref }}" --head "${{ github.event.pull_request.head.sha }}"
 
   format:
     name: clang-format

@@ -5,9 +5,8 @@
 # builds the `doxygen-docs` target and fails on any warning: an undocumented
 # entity, a parameter without @param, a @param that names no parameter.
 #
-# Two project tags record a function's state for people and tools:
-#   @status draft|tested|production
-#   @optimized YYYY-MM-DD           (date of the last optimization)
+# A function's state (tested, optimized and so on) is not recorded in its
+# comment: CI measures it and writes the function index (tools/pipeline).
 include(FetchContent)
 
 function(fluxion_enable_doxygen DOXYGEN_THEME)
@@ -29,7 +28,6 @@ function(fluxion_enable_doxygen DOXYGEN_THEME)
   set(DOXYGEN_WARN_IF_DOC_ERROR YES)
   set(DOXYGEN_WARN_NO_PARAMDOC YES)
   set(DOXYGEN_WARN_AS_ERROR FAIL_ON_WARNINGS)
-  set(DOXYGEN_ALIASES "status=@par Status:^^" "optimized=@par Optimized:^^")
   set(DOXYGEN_GENERATE_TREEVIEW YES)
   # svg files are much smaller than jpeg and png, and yet they have higher quality
   set(DOXYGEN_DOT_IMAGE_FORMAT svg)

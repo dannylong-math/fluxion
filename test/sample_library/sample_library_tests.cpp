@@ -1,7 +1,7 @@
 #include <boost/ut.hpp>
 
-#include <internal_use_only/config.hpp>
 #include <fluxion/sample_library.hpp>
+#include <internal_use_only/config.hpp>
 
 #include <array>
 

@@ -1,0 +1,126 @@
+"""Runs the pieces together: the function index, the gates of a workflow,
+the task an agent is working on, and the Stop hook that keeps an agent at
+work until its gates pass."""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import tomllib
+from pathlib import Path
+
+import covdata
+import functions
+import gates
+import index
+import prsize
+
+CONFIG = Path(".github/pipeline.toml")
+TASK_FILE = "pipeline-task.json"
+
+
+def load_config(root: Path) -> dict:
+    with open(root / CONFIG, "rb") as f:
+        return tomllib.load(f)
+
+
+def write_index(root: Path, cfg: dict, coverage_dir: Path | None, out_dir: Path, doxygen: str = "doxygen") -> tuple[dict, str]:
+    """Write functions.json and functions.md; return the data and the table."""
+    rules = cfg["index"]
+    funcs, types = functions.collect(root, rules["inputs"], rules["public_paths"], doxygen, rules.get("require_examples", False))
+    cov = covdata.Coverage.load(coverage_dir) if coverage_dir else None
+    entries = index.build(funcs, cov, rules)
+    data = index.to_json(entries, cov is not None, types)
+    text = index.markdown(entries)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "functions.json").write_text(json.dumps(data, indent=2) + "\n")
+    (out_dir / "functions.md").write_text(text)
+    return data, text
+
+
+def run_gates(root: Path, cfg: dict, workflow: str, base: str, head: str | None, index_data: dict) -> list[gates.Result]:
+    merge_base, diff = prsize.changes(str(root), base, head)
+    counts = prsize.count_all(str(root), merge_base, head, diff, cfg["pr_size"])
+    change = gates.Change(diff, counts, index_data["functions"], index_data.get("measured", False), index_data.get("types", []))
+    return gates.run(change, workflow, cfg)
+
+
+def coverage_preset(root: Path) -> str:
+    """`coverage-clang` in a Clang-only project, `coverage` otherwise."""
+    text = (root / "CMakeLists.txt").read_text()
+    return "coverage-clang" if re.search(r"^set\(\w+_CLANG_ONLY ON\)", text, re.M) else "coverage"
+
+
+def build_and_index(root: Path, cfg: dict, run=subprocess.run) -> tuple[int, str, dict | None]:
+    """Run the coverage workflow (build, every test, coverage) and index the
+    result. Returns the workflow's exit code, the tail of its output and the
+    index, or None when the build or tests failed."""
+    preset = coverage_preset(root)
+    proc = run(["cmake", "--workflow", "--preset", preset], cwd=root, capture_output=True, text=True)
+    output = (proc.stdout + proc.stderr)[-4000:]
+    raw = root / "out" / "build" / preset / "coverage" / "raw"
+    if not raw.is_dir():
+        return proc.returncode, output, None
+    data, _ = write_index(root, cfg, raw, root / "out" / "functions")
+    return proc.returncode, output, data
+
+
+def git_dir(root: Path) -> Path:
+    """This worktree's own git directory, where the task file lives (so each
+    worktree has its own task and nothing is committed)."""
+    out = subprocess.run(["git", "-C", str(root), "rev-parse", "--absolute-git-dir"], check=True, capture_output=True, text=True)
+    return Path(out.stdout.strip())
+
+
+def read_task(root: Path) -> dict | None:
+    path = git_dir(root) / TASK_FILE
+    return json.loads(path.read_text()) if path.exists() else None
+
+
+def write_task(root: Path, task: dict) -> None:
+    (git_dir(root) / TASK_FILE).write_text(json.dumps(task, indent=2) + "\n")
+
+
+def clear_task(root: Path) -> bool:
+    path = git_dir(root) / TASK_FILE
+    existed = path.exists()
+    path.unlink(missing_ok=True)
+    return existed
+
+
+def check(root: Path, cfg: dict, workflow: str, base: str, run=subprocess.run) -> tuple[str, str]:
+    """Build, test, measure coverage and run the gates on the working tree.
+    Returns the verdict (pass, ask, fail) and a Markdown report."""
+    code, output, data = build_and_index(root, cfg, run)
+    if code != 0 or data is None:
+        return gates.FAIL, f"## Gates: {workflow}\n\nThe build or the tests failed:\n\n```\n{output}\n```\n"
+    results = run_gates(root, cfg, workflow, base, None, data)
+    return gates.verdict(results), gates.markdown(results, workflow)
+
+
+def stop_hook(hook_input: dict, run=subprocess.run) -> tuple[int, str]:
+    """The Stop hook. Without a task in this worktree it does nothing. With
+    one, it runs the task's gates and, while they fail, keeps the agent at
+    work (exit code 2, the report on stderr), up to `max_attempts` times in
+    a row so that an agent that cannot pass them stops and asks."""
+    cwd = Path(hook_input.get("cwd") or ".")
+    top = subprocess.run(["git", "-C", str(cwd), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    if top.returncode != 0:
+        return 0, ""
+    root = Path(top.stdout.strip())
+    task = read_task(root)
+    if task is None:
+        return 0, ""
+    cfg = load_config(root)
+    verdict, report = check(root, cfg, task["workflow"], task.get("base", "origin/main"), run)
+    if verdict != gates.FAIL:
+        task["attempts"] = 0
+        write_task(root, task)
+        return 0, report
+    task["attempts"] = task.get("attempts", 0) + 1
+    write_task(root, task)
+    limit = cfg["gates"].get("max_attempts", 3)
+    if task["attempts"] > limit:
+        return 0, report + f"\nThe gates failed {limit} times in a row. Stop and ask the user how to go on.\n"
+    return 2, report + "\nThe task is not done until these gates pass. Fix what failed, then finish again.\n"

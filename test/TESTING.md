@@ -38,6 +38,55 @@ copy from it.
   `static_assert` only stops the build. Put what cannot be constexpr in
   `<unit>_tests.cpp`.
 
+## Starting a test file
+
+Copy one of these, replace `<library>`, `<unit>` and the function, and add
+the file to `test/CMakeLists.txt` as shown. For the body of a test case,
+copy the matching pattern from `test/examples/patterns_tests.cpp`: it is
+compiled with the other tests, so it is known to work.
+
+Run-time tests, `test/<library>/<unit>_tests.cpp`:
+
+```cpp
+#include <boost/ut.hpp>
+
+#include <fluxion/<unit>.hpp>
+
+namespace {
+using namespace boost::ut;
+
+const suite<"<unit>"> <unit>_suite = [] {
+  tag("fn:fluxion::<function>") / "<what it checks>"_test = [] {
+    expect(fluxion::<function>(/* input */) == /* result */);
+  };
+};
+}// namespace
+```
+
+Compile-time tests, `test/<library>/<unit>_constexpr_tests.cpp`:
+
+```cpp
+#include <boost/ut.hpp>
+
+#include <fluxion/<unit>.hpp>
+
+#include "../static_expect.hpp"
+
+namespace {
+using namespace boost::ut;
+
+const suite<"<unit>_constexpr"> <unit>_constexpr_suite = [] {
+  tag("fn:fluxion::<function>") / "<what it checks>"_test = [] {
+    STATIC_EXPECT(fluxion::<function>(/* input */) == /* result */);
+  };
+};
+}// namespace
+```
+
+In `test/CMakeLists.txt`, add the run-time file to the `SOURCES` of
+`tests`, the constexpr file to the `SOURCES` of both `constexpr_tests` and
+`relaxed_constexpr_tests`, and the library's target to their `LIBRARIES`.
+
 ## Naming and tags
 
 - **Tag every test case with the function it tests:** `tag("fn:<qualified
