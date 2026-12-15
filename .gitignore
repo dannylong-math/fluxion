@@ -35,3 +35,7 @@ $RECYCLE.BIN/
 .TemporaryItems
 ehthumbs.db
 Thumbs.db
+
+# Python
+__pycache__/
+.coverage

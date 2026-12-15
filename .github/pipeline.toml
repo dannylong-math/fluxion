@@ -1,0 +1,93 @@
+# Settings for the development pipeline (tools/pipeline). Change the numbers
+# here to tune it; the tools and CI read this file and nothing else.
+
+[pr_size]
+# A pull request should stay small enough to review in one sitting. CI
+# reports a PR that goes over these limits as a warning, not a failure: the
+# author explains in the PR why it could not be split.
+
+# Paths (prefixes) whose changes count as library code and as tests.
+code_paths = ["src/", "include/"]
+test_paths = ["test/", "fuzz_test/", "benchmark/"]
+
+# Changed lines (added plus removed) of library code. Blank lines and
+# comments, Doxygen included, do not count: documentation ships with the code
+# it documents and is quick to review.
+code_budget = 400
+
+# Changed lines of tests, counted separately so that test boilerplate does
+# not crowd out the code it tests. Blank lines and comments do not count.
+test_budget = 600
+
+# Library code files touched.
+max_code_files = 8
+
+# A PR that changes only documentation (Markdown files and comments) is read
+# rather than reasoned about, so it gets a larger budget of changed lines
+# and no limit on files.
+docs_budget = 2000
+docs_paths = ["docs/"]
+docs_suffixes = [".md"]
+
+[index]
+# The function index lists every function defined under `inputs`, with its
+# documentation, coverage and status. It is the only record of a function's
+# state; there are no status tags in the code.
+inputs = ["include", "src"]
+# Functions declared here are public: they must be fully documented.
+public_paths = ["include/"]
+# Public classes and free functions are only fully documented with a short
+# example of their use in a `@code` block. Member functions need none.
+require_examples = true
+
+# A function is `tested` when it is documented (if public) and its tests
+# reach this branch coverage (percent). Otherwise it is a `draft`.
+tested_branch = 100
+
+[gates]
+# Checks that a change has to pass before an agent may finish its task (the
+# Stop hook in .claude/settings.json) and before a PR may merge (CI). Each
+# workflow below lists the checks it runs.
+
+# Files that set the rules. A task may not change them; that takes a PR of
+# its own that a person reviews.
+protected_paths = [
+  ".clang-tidy", ".clang-format", ".github/pipeline.toml", ".github/workflows/", ".claude/",
+  "cmake/", "CMakePresets.json", "ProjectOptions.cmake", "mull.yml", "tools/pipeline/",
+]
+# Text that switches a check off. A change may not add it anywhere.
+suppressions = [
+  "NOLINT", "cppcheck-suppress", "-Wno-", "diagnostic ignored", "LCOV_EXCL", "GCOVR_EXCL", "mull-off",
+]
+# Branch coverage of the functions a change touches: at `accept` or above it
+# passes; from `ask` up to `accept` a reviewer has to approve it in the PR;
+# below `ask` it fails.
+branch_accept = 100
+branch_ask = 90
+# How many times in a row the Stop hook sends an agent back to work before
+# it lets it stop and ask for help.
+max_attempts = 3
+
+# The workflows. Each is also a skill in .claude/skills/ that tells the agent
+# how to do the work; the checks here decide when it is done.
+[workflows.implement-feature]
+checks = ["no_suppressions", "protected_unchanged", "changed_covered", "changed_documented"]
+
+[workflows.fix-bug]
+checks = ["no_suppressions", "protected_unchanged", "tests_added", "changed_covered", "changed_documented"]
+
+[workflows.write-tests]
+checks = ["no_suppressions", "protected_unchanged", "library_comments_only", "tests_added", "targets_covered"]
+
+[workflows.refactor]
+checks = ["no_suppressions", "protected_unchanged", "changed_covered", "changed_documented"]
+
+[workflows.optimize]
+checks = ["no_suppressions", "protected_unchanged", "changed_covered", "changed_documented"]
+
+[workflows.document]
+checks = ["no_suppressions", "protected_unchanged", "library_comments_only", "changed_documented"]
+
+# A change that names no workflow, such as one made by hand.
+[workflows.default]
+checks = ["no_suppressions", "changed_covered", "changed_documented"]
