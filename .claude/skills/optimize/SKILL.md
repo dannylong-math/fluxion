@@ -24,6 +24,9 @@ impossible without evidence.
    target only (CPM, pinned, `SYSTEM YES`), benchmark it on the same inputs
    as `competitor:<its function>`, and check that both return the same
    results.
+   ADOL-C and Enzyme are the exception to CPM: they are optional, installed
+   separately, and found by the benchmark target only (AGENTS.md,
+   "Benchmarks").
 6. In the PR: the bottleneck, a table of every attempt (idea, measured
    change, kept or not), the machine, and if the goal was missed, what limits
    further gains, backed by measurements.

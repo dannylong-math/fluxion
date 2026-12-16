@@ -39,19 +39,40 @@ fluxion_add_test(
 
 # Tests of constexpr code. STATIC_EXPECT checks at compile time, so if this
 # target builds, its tests pass.
-fluxion_add_test(constexpr_tests SOURCES sample_library/sample_library_constexpr_tests.cpp LIBRARIES
-                   fluxion::sample_library)
+fluxion_add_test(
+  constexpr_tests
+  SOURCES
+  sample_library/sample_library_constexpr_tests.cpp
+  build_rules/constexpr_steps_constexpr_tests.cpp
+  LIBRARIES
+  fluxion::sample_library)
 
-# The same file with the compile-time check switched off, so that a failing
+# The same files with the compile-time check switched off, so that a failing
 # constexpr test builds, reports the failing line and can be debugged.
 fluxion_add_test(
   relaxed_constexpr_tests
   SOURCES
   sample_library/sample_library_constexpr_tests.cpp
+  build_rules/constexpr_steps_constexpr_tests.cpp
   LIBRARIES
   fluxion::sample_library
   DEFINITIONS
   RELAXED_CONSTEXPR_TESTS)
+
+# Constexpr tests may go over Clang's default step limit, in both targets:
+# `constexpr` variables are evaluated at compile time in the relaxed one too.
+# clang-tidy reads these flags as well, but only the GCC build shows that its
+# own setting (cmake/StaticAnalyzers.cmake) works.
+foreach(target IN ITEMS constexpr_tests relaxed_constexpr_tests)
+  if(CMAKE_CXX_COMPILER_ID MATCHES ".*Clang" AND MSVC)
+    # clang-cl ignores the flag unless it is passed on with /clang:
+    target_compile_options(${target} PRIVATE /clang:-fconstexpr-steps=${fluxion_CONSTEXPR_STEPS})
+  elseif(CMAKE_CXX_COMPILER_ID MATCHES ".*Clang")
+    target_compile_options(${target} PRIVATE -fconstexpr-steps=${fluxion_CONSTEXPR_STEPS})
+  elseif(MSVC)
+    target_compile_options(${target} PRIVATE /constexpr:steps${fluxion_CONSTEXPR_STEPS})
+  endif()
+endforeach()
 
 # Complexity limits are part of the test suite, see cmake/Lizard.cmake
 if(fluxion_LIZARD_COMMAND)
