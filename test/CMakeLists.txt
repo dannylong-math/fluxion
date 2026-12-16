@@ -39,15 +39,25 @@ fluxion_add_test(
 
 # Tests of constexpr code. STATIC_EXPECT checks at compile time, so if this
 # target builds, its tests pass.
-fluxion_add_test(constexpr_tests SOURCES sample_library/sample_library_constexpr_tests.cpp LIBRARIES
-                   fluxion::sample_library)
+fluxion_add_test(
+  constexpr_tests
+  SOURCES
+  sample_library/sample_library_constexpr_tests.cpp
+  build_rules/constexpr_steps_constexpr_tests.cpp
+  LIBRARIES
+  fluxion::sample_library)
+# constexpr_steps_constexpr_tests.cpp goes over Clang's default step limit.
+# clang-tidy has its own setting, see cmake/StaticAnalyzers.cmake.
+target_compile_options(constexpr_tests
+                       PRIVATE $<$<CXX_COMPILER_ID:Clang,AppleClang>:-fconstexpr-steps=${fluxion_CONSTEXPR_STEPS}>)
 
-# The same file with the compile-time check switched off, so that a failing
+# The same files with the compile-time check switched off, so that a failing
 # constexpr test builds, reports the failing line and can be debugged.
 fluxion_add_test(
   relaxed_constexpr_tests
   SOURCES
   sample_library/sample_library_constexpr_tests.cpp
+  build_rules/constexpr_steps_constexpr_tests.cpp
   LIBRARIES
   fluxion::sample_library
   DEFINITIONS

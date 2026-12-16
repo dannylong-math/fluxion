@@ -1,3 +1,14 @@
+# How many steps of constant evaluation Clang and clang-tidy may take before
+# they give up. Clang's default (2^20) is too low for symbolic work at compile
+# time. 2^25 is GCC's default limit on operations, so clang-tidy gets about as
+# far as GCC does by default (they do not count the same way).
+#
+# GCC's own limit flags (-fconstexpr-ops-limit, -fconstexpr-loop-limit) must
+# not be on a target: clang-tidy reads the target's command line and fails on
+# them ("unknown argument"). A target that raises the limit for Clang must use
+# this variable: clang-tidy gets it last, so it overrides the target's value.
+set(fluxion_CONSTEXPR_STEPS 33554432)
+
 macro(fluxion_enable_cppcheck WARNINGS_AS_ERRORS CPPCHECK_OPTIONS)
   find_program(CPPCHECK cppcheck)
   if(CPPCHECK)
@@ -88,6 +99,7 @@ macro(fluxion_enable_clang_tidy target WARNINGS_AS_ERRORS)
     # construct the clang-tidy command line
     set(CLANG_TIDY_OPTIONS
         ${CLANGTIDY}
+        -extra-arg=-fconstexpr-steps=${fluxion_CONSTEXPR_STEPS}
         -extra-arg=-Wno-unknown-warning-option
         -extra-arg=-Wno-ignored-optimization-argument
         -extra-arg=-Wno-unused-command-line-argument)

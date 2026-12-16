@@ -224,6 +224,11 @@ a result look better.
 A library you compare against goes into the benchmark target only, through
 CPM, pinned and `SYSTEM YES`; it never becomes a dependency of the library.
 
+ADOL-C and Enzyme are the exception to the CPM rule: they are optional and
+installed separately, never fetched. Only the benchmark target looks for them
+(in `benchmark/CMakeLists.txt`); when one is missing, its benchmarks are
+skipped with a message and the rest still builds.
+
 ## Documentation
 
 Every public entity has a Doxygen comment: a brief, `@param` for every
@@ -251,6 +256,8 @@ test that would catch that change. The run ends with `Mutation score: N%`.
 
 - Add them in `Dependencies.cmake` with `cpmaddpackage`, pinned to a release
   version or commit (never a branch), with `SYSTEM YES`.
+  The only exception is ADOL-C and Enzyme, for benchmarks (see
+  "Benchmarks").
 - Do not add a dependency for something the C++23 standard library already
   does. Ask before adding one at all: every dependency is a cost for the
   people who compile this project from source.
