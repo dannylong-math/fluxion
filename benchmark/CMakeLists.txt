@@ -7,7 +7,7 @@
 # stderr. Name each benchmark after the qualified function it measures,
 # optionally followed by '/' and the input: `fluxion::dot/1024`. Tools
 # (agentboard) match results to functions by that name.
-add_executable(benchmarks benchmarks.cpp sample_library_bench.cpp)
-target_link_libraries(benchmarks PRIVATE fluxion::fluxion_options fluxion::sample_library nanobench)
+add_executable(benchmarks benchmarks.cpp number_bench.cpp)
+target_link_libraries(benchmarks PRIVATE fluxion::fluxion_options fluxion::fluxion nanobench)
 fluxion_enable_warnings(benchmarks)
 fluxion_configure_linker(benchmarks)

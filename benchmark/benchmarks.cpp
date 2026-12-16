@@ -11,7 +11,7 @@ int main()
   bench.output(&std::cerr);// the table is for people; stdout is for tools
   bench.relative(false);
 
-  bench_sample_library(bench);
+  bench_number(bench);
 
   ankerl::nanobench::render(ankerl::nanobench::templates::json(), bench, std::cout);
   return 0;

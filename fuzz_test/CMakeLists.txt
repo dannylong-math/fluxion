@@ -5,7 +5,7 @@ add_executable(fuzz_tester fuzz_tester.cpp)
 target_link_libraries(
   fuzz_tester
   PRIVATE fluxion_options
-          fluxion::sample_library
+          fluxion::fluxion
           -coverage
           -fsanitize=fuzzer)
 target_compile_options(fuzz_tester PRIVATE -fsanitize=fuzzer)

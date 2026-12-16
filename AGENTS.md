@@ -35,7 +35,7 @@ switched on.
 | `Dependencies.cmake` | External dependencies, fetched with CPM |
 | `cmake/` | One module per tool: warnings, sanitizers, static analysis, coverage, lizard, packaging |
 | `include/fluxion/` | Public headers |
-| `src/` | Library sources, one directory per library |
+| `src/` | Library targets, one directory per library |
 | `test/` | Unit tests (boost-ext/ut); `test/TESTING.md` explains how to write them |
 | `benchmark/` | nanobench microbenchmarks, built by the `bench` preset |
 | `mull.yml` | Mutation testing settings (Mull) |
@@ -90,7 +90,7 @@ The output ends with a table like this:
 
 ```
 File                                       Lines   Exec  Cover   Missing
-src/sample_library/sample_library.cpp          9      6    66%   15,17-18
+include/fluxion/number.hpp                     9      6    66%   15,17-18
 ```
 
 `Missing` lists the line numbers no test executed. For every missing line
@@ -267,8 +267,10 @@ test that would catch that change. The run ends with `Mutation score: N%`.
 ## CMake
 
 - Set properties on targets (`target_*` commands), not globally.
-- A new library links `fluxion::fluxion_options` and calls
-  `fluxion_enable_warnings(<target>)`, as `src/sample_library` does.
+- The library is header only: `fluxion::fluxion` (`src/fluxion`) is an
+  INTERFACE target without warnings or sanitizers, which users would inherit.
+  A target with sources links `fluxion::fluxion_options` and calls
+  `fluxion_enable_warnings(<target>)`, as `benchmark/` does.
 - Targets are exported in the `fluxion::` namespace. Add targets that
   should be installed to `fluxion_package_project` in `CMakeLists.txt`.
 

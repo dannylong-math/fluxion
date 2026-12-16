@@ -6,6 +6,6 @@ class Bench;
 }
 
 // One function per source unit, each in its own <unit>_bench.cpp, called from main.
-void bench_sample_library(ankerl::nanobench::Bench &bench);
+void bench_number(ankerl::nanobench::Bench &bench);
 
 #endif
