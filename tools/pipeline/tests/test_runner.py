@@ -74,6 +74,14 @@ class Tasks(Repo):
 
 @unittest.skipUnless(shutil.which("doxygen"), "needs doxygen")
 class Check(Repo):
+    def use_coverage_gate(self):
+        """Give implement-feature a gate that the reports above can fail. This
+        project leaves the coverage of changed code to Codecov."""
+        table = "[workflows.implement-feature]\nchecks = ["
+        self.assertIn(table, CONFIG)
+        Path(self.root, ".github/pipeline.toml").write_text(CONFIG.replace(table, table + '"changed_covered", '))
+        self.git("commit", "-qm", "coverage gate", ".github/pipeline.toml")  # a change to it would fail a gate
+
     def test_passes_with_full_coverage(self):
         verdict, report = runner.check(self.root, runner.load_config(self.root), "implement-feature", "main", fake_cmake(FULL))
         self.assertEqual(verdict, "pass", report)
@@ -85,6 +93,7 @@ class Check(Repo):
         self.assertIn("The build or the tests failed", report)
 
     def test_stop_hook(self):
+        self.use_coverage_gate()
         hook = {"cwd": str(self.root / "src")}
         self.assertEqual(runner.stop_hook(hook, fake_cmake(HALF)), (0, ""))  # no task: does nothing
         runner.write_task(self.root, {"workflow": "implement-feature", "base": "main"})
@@ -99,6 +108,7 @@ class Check(Repo):
         self.assertEqual((code, runner.read_task(self.root)["attempts"]), (0, 0))
 
     def test_stop_hook_of_a_subagent(self):
+        self.use_coverage_gate()
         hook = {"cwd": str(self.root), "agent_id": "a/1"}
         for _ in range(3):
             code, report = runner.stop_hook(hook, fake_cmake(HALF), workflow="implement-feature", base="main")

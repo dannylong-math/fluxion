@@ -32,47 +32,35 @@ endfunction()
 fluxion_add_test(
   tests
   SOURCES
-  sample_library/sample_library_tests.cpp
+  fluxion/fluxion_tests.cpp
+  fluxion/host_device_tests.cpp
+  fluxion/number_tests.cpp
   examples/patterns_tests.cpp
   LIBRARIES
-  fluxion::sample_library)
+  fluxion::fluxion)
 
 # Tests of constexpr code. STATIC_EXPECT checks at compile time, so if this
-# target builds, its tests pass.
+# target builds, its tests pass. They may go over Clang's default step limit:
+# fluxion::fluxion raises it, and build_rules/ checks that it does.
 fluxion_add_test(
   constexpr_tests
   SOURCES
-  sample_library/sample_library_constexpr_tests.cpp
+  fluxion/number_constexpr_tests.cpp
   build_rules/constexpr_steps_constexpr_tests.cpp
   LIBRARIES
-  fluxion::sample_library)
+  fluxion::fluxion)
 
 # The same files with the compile-time check switched off, so that a failing
 # constexpr test builds, reports the failing line and can be debugged.
 fluxion_add_test(
   relaxed_constexpr_tests
   SOURCES
-  sample_library/sample_library_constexpr_tests.cpp
+  fluxion/number_constexpr_tests.cpp
   build_rules/constexpr_steps_constexpr_tests.cpp
   LIBRARIES
-  fluxion::sample_library
+  fluxion::fluxion
   DEFINITIONS
   RELAXED_CONSTEXPR_TESTS)
-
-# Constexpr tests may go over Clang's default step limit, in both targets:
-# `constexpr` variables are evaluated at compile time in the relaxed one too.
-# clang-tidy reads these flags as well, but only the GCC build shows that its
-# own setting (cmake/StaticAnalyzers.cmake) works.
-foreach(target IN ITEMS constexpr_tests relaxed_constexpr_tests)
-  if(CMAKE_CXX_COMPILER_ID MATCHES ".*Clang" AND MSVC)
-    # clang-cl ignores the flag unless it is passed on with /clang:
-    target_compile_options(${target} PRIVATE /clang:-fconstexpr-steps=${fluxion_CONSTEXPR_STEPS})
-  elseif(CMAKE_CXX_COMPILER_ID MATCHES ".*Clang")
-    target_compile_options(${target} PRIVATE -fconstexpr-steps=${fluxion_CONSTEXPR_STEPS})
-  elseif(MSVC)
-    target_compile_options(${target} PRIVATE /constexpr:steps${fluxion_CONSTEXPR_STEPS})
-  endif()
-endforeach()
 
 # Complexity limits are part of the test suite, see cmake/Lizard.cmake
 if(fluxion_LIZARD_COMMAND)

@@ -124,10 +124,14 @@ endif()
 
 include(cmake/PackageProject.cmake)
 
+# fluxion_package_project also installs generated headers from this directory.
+# There are none, but installing fails if the directory does not exist.
+file(MAKE_DIRECTORY "${PROJECT_BINARY_DIR}/include")
+
 # Add other targets that you want installed here
 fluxion_package_project(
   TARGETS
-  sample_library
+  fluxion
   fluxion_options
   fluxion_warnings)
 

@@ -17,7 +17,7 @@ if [ "$(id -u)" -ne 0 ]; then sudo="sudo"; fi
 export DEBIAN_FRONTEND=noninteractive
 $sudo apt-get update -qq
 $sudo apt-get install -y -qq --no-install-recommends \
-  ca-certificates wget gnupg lsb-release \
+  ca-certificates curl wget gnupg lsb-release \
   git make cppcheck ccache doxygen graphviz
 
 # CMake, Ninja and the Python tools at their current releases, installed with

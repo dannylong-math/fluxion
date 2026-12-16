@@ -35,7 +35,7 @@ switched on.
 | `Dependencies.cmake` | External dependencies, fetched with CPM |
 | `cmake/` | One module per tool: warnings, sanitizers, static analysis, coverage, lizard, packaging |
 | `include/fluxion/` | Public headers |
-| `src/` | Library sources, one directory per library |
+| `src/` | Library targets, one directory per library |
 | `test/` | Unit tests (boost-ext/ut); `test/TESTING.md` explains how to write them |
 | `benchmark/` | nanobench microbenchmarks, built by the `bench` preset |
 | `mull.yml` | Mutation testing settings (Mull) |
@@ -90,7 +90,7 @@ The output ends with a table like this:
 
 ```
 File                                       Lines   Exec  Cover   Missing
-src/sample_library/sample_library.cpp          9      6    66%   15,17-18
+include/fluxion/number.hpp                     9      6    66%   15,17-18
 ```
 
 `Missing` lists the line numbers no test executed. For every missing line
@@ -100,6 +100,13 @@ command again. The reports are in `out/build/coverage/coverage/` (or
 scripts), annotated sources (`index.html`, or `html/` with Clang), and
 `raw/`, the per-line data with branches, conditions and paths that tools
 read (gcov JSON from GCC, `llvm-cov export` LCOV and JSON from Clang).
+
+In a pull request, **Codecov decides** (`codecov.yml`): its `codecov/patch`
+status fails unless every line you add or change is fully covered, with all of
+its branches. No local check repeats this, so read the report before you push.
+The table counts each type that a template is used with separately. Write
+templates so that every branch can be reached with every type, for example with
+`if constexpr`, as the integer constructor of `Number` does.
 
 The coverage build skips clang-tidy and cppcheck so that it is quick to
 repeat, and runs without sanitizers: their checks would count as branches
@@ -164,10 +171,10 @@ workflow agent; the rest are listed in the PR.
 ## Gates
 
 A task's workflow (see `.github/pipeline.toml`, `[workflows.*]`) decides
-which checks its change must pass: for example 100% branch coverage of every
-function it changes, documentation of the public functions in the files it
-touches, no new `NOLINT` or other suppression, and no change to the files
-that set the rules. Run them on your working tree at any time:
+which checks its change must pass: for example documentation of the public
+functions in the files it touches, no new `NOLINT` or other suppression, and no
+change to the files that set the rules. Coverage of the changed code is not one
+of them: Codecov checks it (see "Coverage"). Run them on your working tree at any time:
 
 ```bash
 python3 tools/pipeline/pipeline.py check --workflow implement-feature
@@ -267,8 +274,10 @@ test that would catch that change. The run ends with `Mutation score: N%`.
 ## CMake
 
 - Set properties on targets (`target_*` commands), not globally.
-- A new library links `fluxion::fluxion_options` and calls
-  `fluxion_enable_warnings(<target>)`, as `src/sample_library` does.
+- The library is header only: `fluxion::fluxion` (`src/fluxion`) is an
+  INTERFACE target without warnings or sanitizers, which users would inherit.
+  A target with sources links `fluxion::fluxion_options` and calls
+  `fluxion_enable_warnings(<target>)`, as `benchmark/` does.
 - Targets are exported in the `fluxion::` namespace. Add targets that
   should be installed to `fluxion_package_project` in `CMakeLists.txt`.
 
