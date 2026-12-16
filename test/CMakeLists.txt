@@ -33,6 +33,7 @@ fluxion_add_test(
   tests
   SOURCES
   fluxion/fluxion_tests.cpp
+  fluxion/host_device_tests.cpp
   fluxion/number_tests.cpp
   examples/patterns_tests.cpp
   LIBRARIES

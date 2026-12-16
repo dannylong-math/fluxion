@@ -50,6 +50,11 @@ template<class Operation>
     cases, [operation](const Case &item) { return operation(item.lhs, item.rhs) == item.want; });
 }
 
+// 1/3 has no exact value in any precision, so it shows that each one is
+// rounded on its own.
+template<std::floating_point T>
+constexpr bool converts_to = fraction(-1, 3).to<T>() == T{ -1 } / T{ 3 } && Number{ 0.5 }.to<T>() == T{ 0.5 };
+
 template<class... Types> constexpr bool none_make_a_number = (!std::constructible_from<Number, Types> && ...);
 template<class... Types> constexpr bool none_convert_implicitly = (!std::convertible_to<Types, Number> && ...);
 }// namespace number_tests
@@ -99,8 +104,9 @@ const suite<"number_constexpr"> number_constexpr_suite = [] {
                   and number_tests::none_convert_implicitly<int, double>);
   };
 
-  tag("fn:fluxion::Number::to_double") / "converts to double"_test = [] {
-    STATIC_EXPECT(fraction(-1, 2).to_double() == -half and double_half.to_double() == half);
+  tag("fn:fluxion::Number::to") / "converts to each precision"_test = [] {
+    STATIC_EXPECT(number_tests::converts_to<float> and number_tests::converts_to<double>
+                  and number_tests::converts_to<long double>);
   };
 
   tag("fn:fluxion::Number::operator==") / "numbers of different value or kind differ"_test = [] {

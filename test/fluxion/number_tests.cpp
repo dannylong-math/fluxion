@@ -2,10 +2,12 @@
 
 #include <fluxion/number.hpp>
 
+#include <concepts>
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
 #include <string_view>
+#include <tuple>
 
 namespace {
 using namespace boost::ut;
@@ -38,6 +40,24 @@ const suite<"number"> number_suite = [] {
     expect(reports([] { return Number{ static_cast<std::uint64_t>(largest) + 1U }; }));
     expect(reports([] { return Number{ std::numeric_limits<std::int64_t>::min() }; }));
   };
+
+  tag("fn:fluxion::Number::Number") / "the error names the integer that does not fit"_test = [] {
+    try {
+      static_cast<void>(Number{ std::numeric_limits<std::uint64_t>::max() });
+      expect(false) << "nothing was thrown";
+    } catch (const expression_error &error) {
+      expect(std::string_view{ error.what() }
+             == std::string_view{ "Integers must be in the interval [-(2^63 - 1), 2^63 - 1]\n"
+                                  "Provided integer: 18446744073709551615" });
+    }
+  };
+
+  // Run here as well as in the constexpr tests: there the conversions are
+  // constants, and coverage only sees what runs.
+  tag("fn:fluxion::Number::to") / "converts to a precision"_test = []<std::floating_point T> {
+    expect((Number{ 1 } / Number{ 3 }).to<T>() == T{ 1 } / T{ 3 });
+    expect(Number{ 1.0 }.to<T>() == T{ 1 });
+  } | std::tuple<float, double, long double>{};
 
   tag("fn:fluxion::Number::numerator") / tag("fn:fluxion::Number::denominator") / "a double has neither"_test = [] {
     expect(reports([] { return Number{ 1.0 }.numerator(); }));
