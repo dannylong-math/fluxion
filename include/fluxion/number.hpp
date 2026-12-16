@@ -2,31 +2,17 @@
 #define FLUXION_NUMBER_HPP
 
 /// @file
-/// @brief Exact numbers for the coefficients of expressions, the error that
-/// the library reports mistakes with, and the macro for device code.
+/// @brief Exact numbers for the coefficients of expressions, and the error that
+/// the library reports mistakes with.
 
 #include <concepts>
 #include <cstdint>
 #include <limits>
 #include <numeric>
 #include <stdexcept>
+#include <string>
 #include <type_traits>
 #include <utility>
-
-/// @def FLUXION_HD
-/// @brief Marks a function that can run on the host and on a GPU.
-///
-/// Expands to `__host__ __device__` when CUDA or HIP compiles the file, and to
-/// nothing otherwise. Write it before the rest of the declaration:
-///
-/// @code
-/// FLUXION_HD constexpr double twice(double x) { return 2.0 * x; }
-/// @endcode
-#if defined(__CUDACC__) || defined(__HIPCC__)
-#define FLUXION_HD __host__ __device__
-#else
-#define FLUXION_HD
-#endif
 
 /// @brief Compile-time symbolic math.
 namespace fluxion {
@@ -51,7 +37,7 @@ class expression_error : public std::logic_error
 public:
   /// @brief Creates the error.
   /// @param message What the mistake is, returned by `what()`.
-  explicit expression_error(const char *message) : std::logic_error{ message } {}
+  explicit expression_error(const std::string &message) : std::logic_error{ message } {}
 };
 
 /// @brief An integer type that holds numbers: not `bool` and not a character type.
@@ -61,7 +47,11 @@ concept integer_number =
   && !std::same_as<std::remove_cv_t<T>, wchar_t> && !std::same_as<std::remove_cv_t<T>, char8_t>
   && !std::same_as<std::remove_cv_t<T>, char16_t> && !std::same_as<std::remove_cv_t<T>, char32_t>;
 
-/// @brief A floating-point type whose values all fit in a `double`.
+/// @brief A floating-point type whose values a `double` holds without loss,
+/// such as `float` and `double`.
+///
+/// `long double` is one only where it is no wider than `double`. Elsewhere,
+/// storing it in a `Number` would silently drop digits.
 template<class T>
 concept double_number = std::floating_point<T> && std::numeric_limits<T>::digits <= std::numeric_limits<double>::digits
                         && std::numeric_limits<T>::max_exponent <= std::numeric_limits<double>::max_exponent;
@@ -94,7 +84,8 @@ public:
   template<integer_number T> explicit constexpr Number(T value)
   {
     if (std::cmp_greater(value, limit) || std::cmp_less(value, -limit)) {
-      throw expression_error{ "integer overflow: the number does not fit in 64 bits" };
+      throw expression_error{ "Integers must be in the interval [-(2^63 - 1), 2^63 - 1]\nProvided integer: "
+                              + std::to_string(value) };
     }
     numerator_ = static_cast<std::int64_t>(value);
   }
@@ -127,11 +118,20 @@ public:
     return denominator_;
   }
 
-  /// @brief Converts the number to floating point.
-  /// @return The value of a `double`. For an exact number the closest `double`
-  /// if numerator and denominator are at most 2^53, otherwise one close to it.
-  [[nodiscard]] constexpr double to_double() const noexcept
-  { return exact_ ? static_cast<double>(numerator_) / static_cast<double>(denominator_) : value_; }
+  /// @brief Converts the number to a floating-point type, such as `float` or `double`.
+  ///
+  /// Exact numbers are rounded only here, so each precision gets its own
+  /// closest value: `to<float>()` and `to<double>()` of 1/3 differ.
+  /// @tparam T The type to convert to.
+  /// @return The value of a `double`, rounded to `T`. For an exact number, the
+  /// quotient of numerator and denominator, computed in `double` or in `T` if
+  /// that is wider, and rounded to `T`.
+  template<std::floating_point T> [[nodiscard]] constexpr T to() const noexcept
+  {
+    using Wide = std::common_type_t<T, double>;
+    if (!exact_) { return static_cast<T>(value_); }
+    return static_cast<T>(static_cast<Wide>(numerator_) / static_cast<Wide>(denominator_));
+  }
 
   /// @brief Compares value and kind: an exact 2 is not equal to the `double` 2.0.
   /// @param other The number to compare with.
@@ -149,7 +149,7 @@ public:
   /// @throws expression_error if the exact sum, or a step on the way to it, overflows.
   [[nodiscard]] constexpr Number operator+(const Number &other) const
   {
-    if (!exact_ || !other.exact_) { return Number{ to_double() + other.to_double() }; }
+    if (!exact_ || !other.exact_) { return Number{ to<double>() + other.to<double>() }; }
     // Knuth, The Art of Computer Programming, 4.5.1: the result is in lowest
     // terms, and the steps overflow later than cross-multiplying does.
     const std::int64_t shared = std::gcd(denominator_, other.denominator_);
@@ -172,7 +172,7 @@ public:
   /// @throws expression_error if the exact product overflows.
   [[nodiscard]] constexpr Number operator*(const Number &other) const
   {
-    if (!exact_ || !other.exact_) { return Number{ to_double() * other.to_double() }; }
+    if (!exact_ || !other.exact_) { return Number{ to<double>() * other.to<double>() }; }
     // Cancel first: the products are then in lowest terms, and overflow only if the result does.
     const std::int64_t cancel = std::gcd(numerator_, other.denominator_);
     const std::int64_t other_cancel = std::gcd(other.numerator_, denominator_);
@@ -186,8 +186,8 @@ public:
   /// @throws expression_error if `other` is zero, exact or not, or if the exact quotient overflows.
   [[nodiscard]] constexpr Number operator/(const Number &other) const
   {
-    if (other.to_double() == 0.0) { throw expression_error{ "division by zero" }; }
-    if (!exact_ || !other.exact_) { return Number{ to_double() / other.to_double() }; }
+    if (other.to<double>() == 0.0) { throw expression_error{ "division by zero" }; }
+    if (!exact_ || !other.exact_) { return Number{ to<double>() / other.to<double>() }; }
     const bool negative = other.numerator_ < 0;
     return *this
            * Number{ negative ? -other.denominator_ : other.denominator_,
