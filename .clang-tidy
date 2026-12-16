@@ -19,7 +19,9 @@ Checks: "*,
         -misc-use-internal-linkage
 "
 WarningsAsErrors: ''
-HeaderFilterRegex: ''
+# Report diagnostics in the library's own headers: the library is header-only,
+# so they are most of its code. Dependencies live under _deps/ and have other paths.
+HeaderFilterRegex: '(^|/)include/fluxion/'
 FormatStyle:     none
 
 CheckOptions:

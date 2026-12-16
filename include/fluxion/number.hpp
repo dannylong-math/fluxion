@@ -141,7 +141,7 @@ public:
   /// @brief Negates the number.
   /// @return The negated number, exact if this one is.
   [[nodiscard]] constexpr Number operator-() const noexcept
-  { return exact_ ? Number{ -numerator_, denominator_ } : Number{ -value_ }; }
+  { return exact_ ? Number{ Fraction{ .numerator = -numerator_, .denominator = denominator_ } } : Number{ -value_ }; }
 
   /// @brief Adds two numbers.
   /// @param other The number to add.
@@ -157,7 +157,8 @@ public:
     const std::int64_t other_scale = denominator_ / shared;
     const std::int64_t sum = add(multiply(numerator_, scale), multiply(other.numerator_, other_scale));
     const std::int64_t common = std::gcd(sum, shared);
-    return Number{ sum / common, multiply(other_scale, other.denominator_ / common) };
+    return Number{ Fraction{
+      .numerator = sum / common, .denominator = multiply(other_scale, other.denominator_ / common) } };
   }
 
   /// @brief Subtracts a number.
@@ -176,8 +177,8 @@ public:
     // Cancel first: the products are then in lowest terms, and overflow only if the result does.
     const std::int64_t cancel = std::gcd(numerator_, other.denominator_);
     const std::int64_t other_cancel = std::gcd(other.numerator_, denominator_);
-    return Number{ multiply(numerator_ / cancel, other.numerator_ / other_cancel),
-      multiply(denominator_ / other_cancel, other.denominator_ / cancel) };
+    return Number{ Fraction{ .numerator = multiply(numerator_ / cancel, other.numerator_ / other_cancel),
+      .denominator = multiply(denominator_ / other_cancel, other.denominator_ / cancel) } };
   }
 
   /// @brief Divides by a number.
@@ -190,8 +191,8 @@ public:
     if (!exact_ || !other.exact_) { return Number{ to_double() / other.to_double() }; }
     const bool negative = other.numerator_ < 0;
     return *this
-           * Number{ negative ? -other.denominator_ : other.denominator_,
-               negative ? -other.numerator_ : other.numerator_ };
+           * Number{ Fraction{ .numerator = negative ? -other.denominator_ : other.denominator_,
+             .denominator = negative ? -other.numerator_ : other.numerator_ } };
   }
 
 private:
@@ -199,11 +200,21 @@ private:
   /// so that every number can be negated.
   static constexpr std::int64_t limit = std::numeric_limits<std::int64_t>::max();
 
-  /// @brief Creates a fraction that is in lowest terms already.
-  /// @param numerator The numerator, with the sign.
-  /// @param denominator The denominator, which is positive.
-  constexpr Number(std::int64_t numerator, std::int64_t denominator) noexcept
-    : numerator_{ numerator }, denominator_{ denominator }
+  /// @brief A fraction in lowest terms. Naming its parts keeps them from being swapped.
+  ///
+  /// @code
+  /// return Number{ Fraction{ .numerator = -numerator_, .denominator = denominator_ } };
+  /// @endcode
+  struct Fraction
+  {
+    std::int64_t numerator;///< carries the sign
+    std::int64_t denominator;///< positive
+  };
+
+  /// @brief Creates an exact number from a fraction.
+  /// @param fraction The fraction, which is in lowest terms already.
+  explicit constexpr Number(Fraction fraction) noexcept
+    : numerator_{ fraction.numerator }, denominator_{ fraction.denominator }
   {}
 
   /// @brief Throws unless the number is exact.
