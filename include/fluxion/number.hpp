@@ -158,7 +158,9 @@ public:
     const std::int64_t sum = add(multiply(numerator_, scale), multiply(other.numerator_, other_scale));
     const std::int64_t common = std::gcd(sum, shared);
     return Number{ Fraction{
-      .numerator = sum / common, .denominator = multiply(other_scale, other.denominator_ / common) } };
+      .numerator = sum / common,
+      .denominator = multiply(other_scale, other.denominator_ / common),
+    } };
   }
 
   /// @brief Subtracts a number.
@@ -177,8 +179,10 @@ public:
     // Cancel first: the products are then in lowest terms, and overflow only if the result does.
     const std::int64_t cancel = std::gcd(numerator_, other.denominator_);
     const std::int64_t other_cancel = std::gcd(other.numerator_, denominator_);
-    return Number{ Fraction{ .numerator = multiply(numerator_ / cancel, other.numerator_ / other_cancel),
-      .denominator = multiply(denominator_ / other_cancel, other.denominator_ / cancel) } };
+    return Number{ Fraction{
+      .numerator = multiply(numerator_ / cancel, other.numerator_ / other_cancel),
+      .denominator = multiply(denominator_ / other_cancel, other.denominator_ / cancel),
+    } };
   }
 
   /// @brief Divides by a number.
@@ -191,8 +195,10 @@ public:
     if (!exact_ || !other.exact_) { return Number{ to<double>() / other.to<double>() }; }
     const bool negative = other.numerator_ < 0;
     return *this
-           * Number{ Fraction{ .numerator = negative ? -other.denominator_ : other.denominator_,
-             .denominator = negative ? -other.numerator_ : other.numerator_ } };
+           * Number{ Fraction{
+             .numerator = negative ? -other.denominator_ : other.denominator_,
+             .denominator = negative ? -other.numerator_ : other.numerator_,
+           } };
   }
 
 private:
