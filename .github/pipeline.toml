@@ -59,12 +59,11 @@ protected_paths = [
 suppressions = [
   "NOLINT", "cppcheck-suppress", "-Wno-", "diagnostic ignored", "LCOV_EXCL", "GCOVR_EXCL", "mull-off",
 ]
-# Codecov decides on the coverage of the library code a PR changes, see
-# codecov.yml. The limits here are for `targets_covered`: a write-tests PR
-# changes no library code, so Codecov has no changed lines to judge. They are
-# the branch coverage of the functions its tests are tagged with: at `accept`
-# or above it passes; from `ask` up to `accept` a reviewer has to approve it in
-# the PR; below `ask` it fails.
+# The limits for `targets_covered`: the branch coverage of the functions that
+# the tests of a write-tests PR are tagged with. Such a PR changes no library
+# code, so Codecov has no changed lines to judge. At `accept` or above it
+# passes; from `ask` up to `accept` a reviewer has to approve it in the PR;
+# below `ask` it fails.
 branch_accept = 100
 branch_ask = 90
 # How many times in a row the Stop hook sends an agent back to work before
@@ -73,20 +72,30 @@ max_attempts = 3
 
 # The workflows. Each is also a skill in .claude/skills/ that tells the agent
 # how to do the work; the checks here decide when it is done.
+#
+# `checks` run everywhere. `local_checks` run only in `pipeline.py check` and
+# the Stop hooks, not in CI: in a PR, Codecov decides on the coverage of the
+# changed code (codecov.yml). `changed_covered` finds the gaps before the PR is
+# open, and is stricter: it wants every line and branch of each function that
+# is touched, in each version of a template, where Codecov merges the versions.
 [workflows.implement-feature]
 checks = ["no_suppressions", "protected_unchanged", "changed_documented"]
+local_checks = ["changed_covered"]
 
 [workflows.fix-bug]
 checks = ["no_suppressions", "protected_unchanged", "tests_added", "changed_documented"]
+local_checks = ["changed_covered"]
 
 [workflows.write-tests]
 checks = ["no_suppressions", "protected_unchanged", "library_comments_only", "tests_added", "targets_covered"]
 
 [workflows.refactor]
 checks = ["no_suppressions", "protected_unchanged", "changed_documented"]
+local_checks = ["changed_covered"]
 
 [workflows.optimize]
 checks = ["no_suppressions", "protected_unchanged", "changed_documented"]
+local_checks = ["changed_covered"]
 
 [workflows.document]
 checks = ["no_suppressions", "protected_unchanged", "library_comments_only", "changed_documented"]
@@ -94,3 +103,4 @@ checks = ["no_suppressions", "protected_unchanged", "library_comments_only", "ch
 # A change that names no workflow, such as one made by hand.
 [workflows.default]
 checks = ["no_suppressions", "changed_documented"]
+local_checks = ["changed_covered"]

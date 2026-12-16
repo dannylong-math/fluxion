@@ -129,6 +129,16 @@ class Measure(unittest.TestCase):
         report = prsize.measure(self.repo, "main", None, CFG)
         self.assertEqual(report.code_lines, 2)
 
+    def test_worktree_counts_new_files_git_does_not_track(self):
+        self._write(".gitignore", "out/\n")
+        self._write("src/b.cpp", "// note\nint b();\nint c();\n")
+        self._write("out/d.cpp", "int d();\n")
+        Path(self.repo, "src/image.png").write_bytes(b"\x89\0\n")
+        Path(self.repo, "src/link").symlink_to("nowhere")
+        report = prsize.measure(self.repo, "main", None, CFG)
+        self.assertEqual((report.code_lines, report.code_files), (2, 1))
+        self.assertEqual(prsize.measure(self.repo, "main", "HEAD", CFG).code_lines, 0)
+
     def test_worktree_change_and_deleted_file(self):
         self._write("docs/guide.md", "# Guide\n")
         Path(self.repo, "src/a.cpp").unlink()

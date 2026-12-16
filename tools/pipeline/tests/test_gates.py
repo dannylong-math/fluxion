@@ -74,26 +74,48 @@ class CodeAndTests(unittest.TestCase):
 
 
 class ChangedCovered(unittest.TestCase):
-    def test_only_functions_with_added_lines_are_checked(self):
-        funcs = [fn("a", start=10, end=20), fn("b", start=30, end=40, branch=50.0)]
-        r = gates.changed_covered(change([("src/a.cpp", "code", 1, [(12, "x")])], funcs), GATES)
-        self.assertEqual((r.level, r.message), (PASS, "1 function(s) at 100% branch coverage"))
+    LINE_12 = [("src/a.cpp", "code", 1, [(12, "x")])]
 
-    def test_thresholds(self):
-        ask = gates.changed_covered(change([("src/a.cpp", "code", 1, [(12, "x")])], [fn("a", branch=95.0, missing=[14])]), GATES)
-        self.assertEqual(ask.level, ASK)
-        self.assertIn("a(): branch coverage 95% (branches not taken on lines 14 of src/a.cpp)", ask.message)
-        funcs = [fn("a", branch=50.0), fn("b", start=21, end=29, branch=95.0), fn("c", start=30, end=39, covered=False)]
-        fail = gates.changed_covered(change([("src/a.cpp", "code", 3, [(12, "x"), (22, "y"), (31, "z")])], funcs), GATES)
-        self.assertEqual(fail.level, FAIL)
-        self.assertIn("a(): branch coverage 50%;", fail.message)
-        self.assertIn("c(): no test runs it", fail.message)
-        self.assertIn("b(): branch coverage 95%", fail.message)
+    def check(self, files, funcs=(), gaps=(), measured=True):
+        c = change(files, funcs, measured)
+        c.gaps = [{"file": f, "line": n, "version": v, "kind": k} for f, n, v, k in gaps]
+        return gates.changed_covered(c, GATES)
+
+    def test_the_whole_function_counts_in_each_version(self):
+        gaps = [
+            ("src/a.cpp", 14, "a<int>()", "branch"),
+            ("src/a.cpp", 15, "a<int>()", "line"),
+            ("src/a.cpp", 16, "a<int>()", "line"),
+            ("src/a.cpp", 14, "a<long>()", "branch"),
+            ("src/a.cpp", 35, "b()", "line"),  # not touched
+            ("src/z.cpp", 14, "z()", "line"),  # another file
+        ]
+        r = self.check(self.LINE_12, [fn("a", start=10, end=20), fn("b", start=30, end=40)], gaps)
+        self.assertEqual(r.level, FAIL)
+        self.assertTrue(r.message.startswith("add tests that reach this code: "))
+        self.assertIn("src/a.cpp, `a<int>()`: never runs lines 15, 16; never takes a branch on lines 14", r.message)
+        self.assertIn("src/a.cpp, `a<long>()`: never takes a branch on lines 14", r.message)
+        self.assertNotIn("35", r.message)
+        self.assertNotIn("z.cpp", r.message)
+
+    def test_one_branch_is_enough_to_fail(self):
+        # No reviewer can accept it: Codecov would fail it as well.
+        funcs = [fn("a", branch=99.0)]
+        self.assertEqual(self.check(self.LINE_12, funcs, [("src/a.cpp", 14, "a()", "branch")]).level, FAIL)
+        self.assertEqual(self.check(self.LINE_12, funcs).level, PASS)
+
+    def test_changed_lines_outside_every_function(self):
+        r = self.check(self.LINE_12, [], [("src/a.cpp", 12, "", "line")])
+        self.assertEqual((r.level, r.message), (FAIL, "add tests that reach this code: src/a.cpp: never runs lines 12"))
+
+    def test_a_function_no_test_compiles(self):
+        r = self.check(self.LINE_12, [fn("a", covered=False)])
+        self.assertEqual((r.level, r.message), (FAIL, "add tests that reach this code: a(): no test runs it"))
 
     def test_nothing_changed_and_not_measured(self):
-        self.assertEqual(gates.changed_covered(change([], [fn("a")]), GATES).message, "no functions to check")
-        r = gates.changed_covered(change([("src/a.cpp", "code", 1, [(12, "x")])], [fn("a")], measured=False), GATES)
-        self.assertEqual(r.level, FAIL)
+        gap = [("test/t.cpp", 12, "t()", "line")]
+        self.assertEqual(self.check([("test/t.cpp", "test", 1, [(12, "x")])], gaps=gap).level, PASS)
+        self.assertEqual(self.check(self.LINE_12, [fn("a")], measured=False).level, FAIL)
 
 
 class TargetsCovered(unittest.TestCase):
@@ -101,6 +123,17 @@ class TargetsCovered(unittest.TestCase):
         tests = ("test/t.cpp", "test", 2, [(5, 'tag("fn:a") / "x"_test = [] {};'), (6, 'tag( "fn:b" ) / "y"_test')])
         r = gates.targets_covered(change([tests], [fn("a"), fn("b", branch=95.0)]), GATES)
         self.assertEqual(r.level, ASK)
+
+    def test_thresholds(self):
+        tests = ("test/t.cpp", "test", 1, [(5, 'tag("fn:a") tag("fn:b") tag("fn:c")')])
+        ask = gates.targets_covered(change([tests], [fn("a", branch=95.0, missing=[14]), fn("b"), fn("c")]), GATES)
+        self.assertEqual(ask.level, ASK)
+        self.assertIn("a(): branch coverage 95% (branches not taken on lines 14 of src/a.cpp)", ask.message)
+        fail = gates.targets_covered(change([tests], [fn("a", branch=50.0), fn("b", branch=95.0), fn("c", covered=False)]), GATES)
+        self.assertEqual(fail.level, FAIL)
+        for text in ("a(): branch coverage 50%;", "c(): no test runs it", "b(): branch coverage 95%"):
+            self.assertIn(text, fail.message)
+        self.assertEqual(gates.targets_covered(change([tests], [fn("a"), fn("b"), fn("c")], measured=False), GATES).level, FAIL)
 
     def test_no_tags_and_unknown_tags(self):
         self.assertEqual(gates.targets_covered(change([("test/t.cpp", "test", 1, [(1, "int x;")])]), GATES).level, FAIL)
@@ -143,6 +176,11 @@ class RunAndReport(unittest.TestCase):
         fail = results + [gates.Result("y", FAIL, "no")]
         self.assertEqual(gates.verdict(fail), FAIL)
         self.assertIn("Gates fail.", gates.markdown(fail, "w"))
+
+    def test_local_checks_only_run_locally(self):
+        cfg = {"gates": GATES, "workflows": {"w": {"checks": ["tests_added"], "local_checks": ["changed_covered"]}}}
+        names = [[r.check for r in gates.run(change([]), "w", cfg, local)] for local in (False, True)]
+        self.assertEqual(names, [["tests_added"], ["tests_added", "changed_covered"]])
 
     def test_unknown_workflow(self):
         with self.assertRaises(KeyError):
