@@ -12,7 +12,6 @@
 #include <stdexcept>
 #include <string>
 #include <type_traits>
-#include <utility>
 
 /// @brief Compile-time symbolic math.
 namespace fluxion {
@@ -40,10 +39,12 @@ public:
   explicit expression_error(const std::string &message) : std::logic_error{ message } {}
 };
 
-/// @brief An integer type that holds numbers: not `bool` and not a character type.
+/// @brief An integer type that holds numbers: not `bool`, not a character type,
+/// and not wider than 64 bits.
 template<class T>
 concept integer_number =
-  std::integral<T> && !std::same_as<std::remove_cv_t<T>, bool> && !std::same_as<std::remove_cv_t<T>, char>
+  std::integral<T> && sizeof(T) <= sizeof(std::int64_t)
+  && !std::same_as<std::remove_cv_t<T>, bool> && !std::same_as<std::remove_cv_t<T>, char>
   && !std::same_as<std::remove_cv_t<T>, wchar_t> && !std::same_as<std::remove_cv_t<T>, char8_t>
   && !std::same_as<std::remove_cv_t<T>, char16_t> && !std::same_as<std::remove_cv_t<T>, char32_t>;
 
@@ -81,13 +82,17 @@ public:
   /// @brief Creates an exact integer.
   /// @param value The integer.
   /// @throws expression_error if `value` is outside -(2^63 - 1) to 2^63 - 1.
-  template<integer_number T> explicit constexpr Number(T value)
+  template<integer_number T> explicit constexpr Number(T value) : numerator_{ static_cast<std::int64_t>(value) }
   {
-    if (std::cmp_greater(value, limit) || std::cmp_less(value, -limit)) {
-      throw expression_error{ "Integers must be in the interval [-(2^63 - 1), 2^63 - 1]\nProvided integer: "
-                              + std::to_string(value) };
+    // Only a 64-bit integer can be out of range. An unsigned one that is too
+    // large becomes negative when it is converted.
+    if constexpr (sizeof(T) == sizeof(std::int64_t)) {
+      constexpr std::int64_t lowest = std::unsigned_integral<T> ? 0 : -limit;
+      if (numerator_ < lowest) {
+        throw expression_error{ "Integers must be in the interval [-(2^63 - 1), 2^63 - 1]\nProvided integer: "
+                                + std::to_string(value) };
+      }
     }
-    numerator_ = static_cast<std::int64_t>(value);
   }
 
   /// @brief Creates a `double`, which is not exact even if its value is whole.

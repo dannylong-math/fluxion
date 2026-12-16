@@ -35,6 +35,13 @@ const suite<"number"> number_suite = [] {
     expect(throws<std::logic_error>([] { throw expression_error{ "also a logic_error" }; }));
   };
 
+  // The constructor is compiled once for each type, and each copy has its own
+  // coverage: the constexpr tests do not count as a run of it.
+  tag("fn:fluxion::Number::Number") / "keeps integers that fit"_test = []<std::integral T> {
+    expect(Number{ T{ 1 } }.numerator() == 1_l);
+    expect(Number{ std::numeric_limits<T>::max() / T{ 2 } }.is_exact());
+  } | std::tuple<int, std::int64_t, std::uint64_t>{};
+
   tag("fn:fluxion::Number::Number") / "reports integers that do not fit"_test = [] {
     expect(reports([] { return Number{ std::numeric_limits<std::uint64_t>::max() }; }));
     expect(reports([] { return Number{ static_cast<std::uint64_t>(largest) + 1U }; }));
