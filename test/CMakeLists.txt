@@ -48,8 +48,14 @@ fluxion_add_test(
   fluxion::sample_library)
 # constexpr_steps_constexpr_tests.cpp goes over Clang's default step limit.
 # clang-tidy has its own setting, see cmake/StaticAnalyzers.cmake.
-target_compile_options(constexpr_tests
-                       PRIVATE $<$<CXX_COMPILER_ID:Clang,AppleClang>:-fconstexpr-steps=${fluxion_CONSTEXPR_STEPS}>)
+if(CMAKE_CXX_COMPILER_ID MATCHES ".*Clang" AND MSVC)
+  # clang-cl ignores the flag unless it is passed on with /clang:
+  target_compile_options(constexpr_tests PRIVATE /clang:-fconstexpr-steps=${fluxion_CONSTEXPR_STEPS})
+elseif(CMAKE_CXX_COMPILER_ID MATCHES ".*Clang")
+  target_compile_options(constexpr_tests PRIVATE -fconstexpr-steps=${fluxion_CONSTEXPR_STEPS})
+elseif(MSVC)
+  target_compile_options(constexpr_tests PRIVATE /constexpr:steps${fluxion_CONSTEXPR_STEPS})
+endif()
 
 # The same files with the compile-time check switched off, so that a failing
 # constexpr test builds, reports the failing line and can be debugged.
