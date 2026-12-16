@@ -5,10 +5,11 @@ description: How to make given functions faster without changing behaviour or AP
 
 # Optimize
 
-Gates: no suppressions, no rule files changed, every function you change at
-100% branch coverage and documented if public. The issue may give a speed-up
-goal: it is a stretch target on purpose, so do not stop early or call it
-impossible without evidence.
+Gates: no suppressions, no rule files changed, every public function in the
+files you touch documented. Codecov checks in the PR that every line and
+branch you change is covered (AGENTS.md, "Coverage"). The issue may give a
+speed-up goal: it is a stretch target on purpose, so do not stop early or call
+it impossible without evidence.
 
 1. The targets must be fully covered first (`pipeline.py check`); if not,
    stop and suggest a write-tests issue.

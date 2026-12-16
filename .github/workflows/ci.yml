@@ -76,6 +76,9 @@ jobs:
     name: coverage
     needs: config
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # proves to Codecov who uploads, instead of a stored token
     container:
       image: ${{ needs.config.outputs.coverage_compiler == 'gcc' && needs.config.outputs.gcc_image || 'ubuntu:24.04' }}
       options: --cap-add=SYS_PTRACE --security-opt seccomp=unconfined
@@ -89,6 +92,19 @@ jobs:
 
       - name: Build, test and report coverage
         run: cmake --workflow --preset coverage
+
+      # Codecov decides on the coverage of a PR (codecov.yml), so a failed
+      # upload fails the job. Only GCC writes cobertura.xml.
+      - name: Upload the coverage to Codecov
+        uses: codecov/codecov-action@v7
+        with:
+          use_oidc: true
+          files: >-
+            ${{ needs.config.outputs.coverage_compiler == 'gcc'
+            && 'out/build/coverage/coverage/cobertura.xml'
+            || 'out/build/coverage/coverage/raw/clang.lcov' }}
+          disable_search: true
+          fail_ci_if_error: true
 
       - name: Add the coverage table to the job summary
         if: always()

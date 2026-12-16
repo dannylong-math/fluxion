@@ -5,8 +5,9 @@ description: How to fix a bug in this C++ project, starting from a failing test,
 
 # Fix a bug
 
-Gates: no suppressions, no rule files changed, a new test, every function you
-change at 100% branch coverage and documented if public.
+Gates: no suppressions, no rule files changed, a new test, every public
+function in the files you touch documented. Codecov checks in the PR that
+every line and branch you change is covered (AGENTS.md, "Coverage").
 
 1. Write a test that reproduces the bug first. Tag it `fn:<qualified name>`
    and run it to see it fail. Commit it on its own, so the history shows it

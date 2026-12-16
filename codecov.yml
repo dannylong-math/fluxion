@@ -1,0 +1,23 @@
+# Codecov decides whether a pull request is tested well enough. CI uploads the
+# report of the coverage job (.github/workflows/ci.yml).
+# Check this file after a change: curl --data-binary @codecov.yml https://codecov.io/validate
+
+codecov:
+  # Coverage is judged on its own. A run that was cancelled or failed for
+  # another reason must not hold the result back.
+  require_ci_to_pass: false
+  notify:
+    wait_for_ci: false
+
+coverage:
+  status:
+    # The lines a pull request adds or changes. A line of which only some
+    # branches ran does not count as covered.
+    patch:
+      default:
+        target: 100%
+        only_pulls: true
+    # The whole library: shown, but never fails.
+    project:
+      default:
+        informational: true

@@ -5,8 +5,9 @@ description: How to make given functions simpler without changing what they do, 
 
 # Refactor
 
-Gates: no suppressions, no rule files changed, every function you change at
-100% branch coverage and documented if public.
+Gates: no suppressions, no rule files changed, every public function in the
+files you touch documented. Codecov checks in the PR that every line and
+branch you change is covered (AGENTS.md, "Coverage").
 
 1. Before you start, the targets must be fully covered: run
    `python3 tools/pipeline/pipeline.py check` and read the index. If they are

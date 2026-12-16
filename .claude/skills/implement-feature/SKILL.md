@@ -6,8 +6,8 @@ description: How to implement a new feature in this C++ project, for an issue la
 # Implement a feature
 
 Gates (`.github/pipeline.toml`): no suppressions, no rule files changed,
-every function you change at 100% branch coverage, every public function in
-the files you touch documented.
+every public function in the files you touch documented. Codecov checks in the
+PR that every line and branch you change is covered (AGENTS.md, "Coverage").
 
 1. Read AGENTS.md and `test/TESTING.md` before writing code.
 2. Work in small steps. After each, build only the test target you touched

@@ -101,6 +101,13 @@ scripts), annotated sources (`index.html`, or `html/` with Clang), and
 `raw/`, the per-line data with branches, conditions and paths that tools
 read (gcov JSON from GCC, `llvm-cov export` LCOV and JSON from Clang).
 
+In a pull request, **Codecov decides** (`codecov.yml`): its `codecov/patch`
+status fails unless every line you add or change is fully covered, with all of
+its branches. No local check repeats this, so read the report before you push.
+The table counts each type that a template is used with separately. Write
+templates so that every branch can be reached with every type, for example with
+`if constexpr`, as the integer constructor of `Number` does.
+
 The coverage build skips clang-tidy and cppcheck so that it is quick to
 repeat, and runs without sanitizers: their checks would count as branches
 and conditions that no correct input can reach. It does not replace the
@@ -164,10 +171,10 @@ workflow agent; the rest are listed in the PR.
 ## Gates
 
 A task's workflow (see `.github/pipeline.toml`, `[workflows.*]`) decides
-which checks its change must pass: for example 100% branch coverage of every
-function it changes, documentation of the public functions in the files it
-touches, no new `NOLINT` or other suppression, and no change to the files
-that set the rules. Run them on your working tree at any time:
+which checks its change must pass: for example documentation of the public
+functions in the files it touches, no new `NOLINT` or other suppression, and no
+change to the files that set the rules. Coverage of the changed code is not one
+of them: Codecov checks it (see "Coverage"). Run them on your working tree at any time:
 
 ```bash
 python3 tools/pipeline/pipeline.py check --workflow implement-feature
