@@ -2,7 +2,8 @@
 // more steps than Clang and clang-tidy allow by default (2^20), and stays
 // within GCC's default limits (2^18 iterations per loop, 2^25 operations in
 // total). If fluxion_CONSTEXPR_STEPS (cmake/StaticAnalyzers.cmake) does not
-// reach clang-tidy, the strict build fails on this file.
+// reach clang-tidy, the strict GCC build fails on this file. The Clang build
+// does not: there clang-tidy also reads the limit from the target's flags.
 #include <boost/ut.hpp>
 
 #include <algorithm>
