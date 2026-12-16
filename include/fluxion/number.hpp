@@ -89,8 +89,9 @@ public:
     if constexpr (sizeof(T) == sizeof(std::int64_t)) {
       constexpr std::int64_t lowest = std::unsigned_integral<T> ? 0 : -limit;
       if (numerator_ < lowest) {
-        throw expression_error{ "Integers must be in the interval [-(2^63 - 1), 2^63 - 1]\nProvided integer: "
-                                + std::to_string(value) };
+        throw expression_error{
+          "Integers must be in the interval [-(2^63 - 1), 2^63 - 1]\nProvided integer: " + std::to_string(value),
+        };
       }
     }
   }
