@@ -2,7 +2,7 @@
 # used with
 #
 #   find_package(fluxion CONFIG REQUIRED)
-#   target_link_libraries(app PRIVATE fluxion::sample_library)
+#   target_link_libraries(app PRIVATE fluxion::fluxion)
 #
 #   fluxion_package_project(TARGETS <targets...>)
 #
