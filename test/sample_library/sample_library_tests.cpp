@@ -1,6 +1,9 @@
 #include <boost/ut.hpp>
 
 #include <fluxion/sample_library.hpp>
+
+// Its own block: clang-format sorts includes within a block, and the order
+// of these two would change with the project's name.
 #include <internal_use_only/config.hpp>
 
 #include <array>

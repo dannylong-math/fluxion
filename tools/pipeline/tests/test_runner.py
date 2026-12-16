@@ -98,6 +98,20 @@ class Check(Repo):
         code, _ = runner.stop_hook(hook, fake_cmake(FULL))
         self.assertEqual((code, runner.read_task(self.root)["attempts"]), (0, 0))
 
+    def test_stop_hook_of_a_subagent(self):
+        hook = {"cwd": str(self.root), "agent_id": "a/1"}
+        for _ in range(3):
+            code, report = runner.stop_hook(hook, fake_cmake(HALF), workflow="implement-feature", base="main")
+            self.assertEqual(code, 2)
+            self.assertIn("Gates: implement-feature", report)
+        code, report = runner.stop_hook(hook, fake_cmake(HALF), workflow="implement-feature", base="main")
+        self.assertEqual(code, 0)
+        self.assertIn("Stop and ask the user", report)
+        self.assertIsNone(runner.read_task(self.root))  # no task needed or written
+        other = {"cwd": str(self.root), "agent_id": "b"}  # each subagent counts its own attempts
+        self.assertEqual(runner.stop_hook(other, fake_cmake(HALF), workflow="implement-feature", base="main")[0], 2)
+        self.assertEqual(runner.stop_hook(hook, fake_cmake(FULL), workflow="implement-feature", base="main")[0], 0)
+
     def test_stop_hook_outside_a_repository(self):
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(runner.stop_hook({"cwd": d}), (0, ""))

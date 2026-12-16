@@ -109,7 +109,7 @@ def cmd_task(args: argparse.Namespace) -> int:
 
 def cmd_hook_stop(args: argparse.Namespace) -> int:
     text = sys.stdin.read()
-    code, report = runner.stop_hook(json.loads(text) if text.strip() else {})
+    code, report = runner.stop_hook(json.loads(text) if text.strip() else {}, workflow=args.workflow, base=args.base)
     print(report, end="", file=sys.stderr if code == 2 else sys.stdout)
     return code
 
@@ -150,6 +150,8 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_task)
 
     p = sub.add_parser("hook-stop", help="Claude Code Stop hook: keep the agent at work until its gates pass")
+    p.add_argument("--workflow", help="the stop hook of a workflow subagent: run this workflow's gates, task or not")
+    p.add_argument("--base", default="origin/main", help="with --workflow: the branch the change is compared with")
     p.set_defaults(func=cmd_hook_stop)
 
     args = parser.parse_args(argv)

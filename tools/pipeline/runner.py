@@ -99,27 +99,51 @@ def check(root: Path, cfg: dict, workflow: str, base: str, run=subprocess.run) -
     return gates.verdict(results), gates.markdown(results, workflow)
 
 
-def stop_hook(hook_input: dict, run=subprocess.run) -> tuple[int, str]:
+def _agent_state_path(root: Path, hook_input: dict) -> Path:
+    """Where a subagent's failed attempts are counted: one file per agent,
+    in the worktree's git directory."""
+    agent = re.sub(r"[^A-Za-z0-9_-]", "_", str(hook_input.get("agent_id") or "agent"))
+    return git_dir(root) / f"pipeline-agent-{agent}.json"
+
+
+def stop_hook(hook_input: dict, run=subprocess.run, workflow: str | None = None, base: str = "origin/main") -> tuple[int, str]:
     """The Stop hook. Without a task in this worktree it does nothing. With
     one, it runs the task's gates and, while they fail, keeps the agent at
     work (exit code 2, the report on stderr), up to `max_attempts` times in
-    a row so that an agent that cannot pass them stops and asks."""
+    a row so that an agent that cannot pass them stops and asks.
+
+    With `workflow` it is the stop hook of a workflow subagent (its
+    SubagentStop): it runs that workflow's gates whether or not a task is
+    recorded, compares with `base`, and counts the attempts per subagent."""
     cwd = Path(hook_input.get("cwd") or ".")
     top = subprocess.run(["git", "-C", str(cwd), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
     if top.returncode != 0:
         return 0, ""
     root = Path(top.stdout.strip())
-    task = read_task(root)
-    if task is None:
-        return 0, ""
+    if workflow:
+        state_path = _agent_state_path(root, hook_input)
+        task = json.loads(state_path.read_text()) if state_path.exists() else {}
+        task.update(workflow=workflow, base=base)
+
+        def save(task: dict) -> None:
+            state_path.write_text(json.dumps(task, indent=2) + "\n")
+
+    else:
+        task = read_task(root)
+        if task is None:
+            return 0, ""
+
+        def save(task: dict) -> None:
+            write_task(root, task)
+
     cfg = load_config(root)
     verdict, report = check(root, cfg, task["workflow"], task.get("base", "origin/main"), run)
     if verdict != gates.FAIL:
         task["attempts"] = 0
-        write_task(root, task)
+        save(task)
         return 0, report
     task["attempts"] = task.get("attempts", 0) + 1
-    write_task(root, task)
+    save(task)
     limit = cfg["gates"].get("max_attempts", 3)
     if task["attempts"] > limit:
         return 0, report + f"\nThe gates failed {limit} times in a row. Stop and ask the user how to go on.\n"
