@@ -49,10 +49,13 @@ template<class T> struct SinCos
 /// 2. `std::exp(x)`, if `T` is a `std::floating_point` type: `float`, `double`,
 ///    `long double` or an extended one of `<stdfloat>`, such as `std::float64_t`.
 /// 3. `exp(x)`, found by argument-dependent lookup: a function in the namespace
-///    of `T`. `std::complex` and `std::experimental::simd` bring theirs.
+///    of `T`. `std::experimental::simd` brings all of them, and `std::complex` all
+///    but `cbrt`, `expm1` and `log1p`.
 ///
 /// If there is none, the call does not compile. Fluxion never converts `x` to
-/// `double` to use `<cmath>`, because that could lose a part of it.
+/// `double` to use `<cmath>`, because that could lose a part of it. So a formula
+/// with `cbrt`, `expm1` or `log1p` compiles for a `std::complex` type only if you
+/// specialize `MathOverrides` for it with that function.
 ///
 /// **For a number type of your own**, write the functions in its namespace; you
 /// do not need this template. **For any other type**, specialize it, with the
@@ -72,8 +75,9 @@ template<class T> struct SinCos
 /// notice if it is missing in one of them, so keep it in the header that
 /// declares the number type.
 ///
-/// **The functions** are `sqrt`, `exp`, `log`, `sin`, `cos`, `tan`, `asin`, `acos`,
-/// `atan`, `sinh`, `cosh` and `tanh` of one argument, `pow(base, exponent)`, and:
+/// **The functions** are `sqrt`, `cbrt`, `exp`, `expm1`, `log`, `log1p`, `sin`, `cos`,
+/// `tan`, `asin`, `acos`, `atan`, `sinh`, `cosh` and `tanh` of one argument,
+/// `pow(base, exponent)`, and:
 /// - `sincos(x)`, which is optional. It computes the sine and the cosine of one
 ///   angle together, and returns a `SinCos<T>` or another type with the members
 ///   `sin` and `cos`. Without it, `sin` and `cos` are called one by one.
@@ -95,25 +99,32 @@ template<class T> struct SinCos
 ///   power of two, such as `Expr{ 3 } / 2`, need `sqrt`, or `pow` if there is no
 ///   `sqrt`. Fluxion does not distinguish `sqrt(x)` from `x^(1/2)`, and computes
 ///   `x^(1/4)` as `sqrt(sqrt(x))` if there is no `pow`.
-/// - `pow` with any other exponent, also with a `double` such as 2.0, needs `pow`.
+/// - `pow` with any other exponent, such as `Expr{ 1 } / 3` or a `double` such as
+///   2.0, needs `pow`.
 /// - `xlogx` needs `log`, the comparison `==` and, if that does not give a `bool`,
 ///   `select`.
 /// - Every other function needs the one with its name. `sincos` does not stand in
-///   for `sin` or `cos`.
+///   for `sin` or `cos`, `pow` not for `cbrt`, `exp` not for `expm1`, and `log` not
+///   for `log1p`.
 ///
 /// A derivative needs at most the functions of its formula and these:
 /// - `cos` for `sin`, `sin` for `cos`, `cosh` for `sinh` and `sinh` for `cosh`
 /// - `sqrt`, or `pow` if there is no `sqrt`, for `asin` and `acos`
+/// - `exp` for `expm1`
 /// - `log` for a power whose exponent depends on the variable
-/// - nothing more for `sqrt`, `exp`, `log`, `xlogx`, `tan`, `atan`, `tanh` and other powers
+/// - nothing more for `sqrt`, `cbrt`, `exp`, `log`, `log1p`, `xlogx`, `tan`, `atan`, `tanh`
+///   and other powers
 ///
 /// The same holds for a derivative of a derivative. Simplifying a formula can
 /// only remove functions from these lists, as in `log(exp(x))`, and never adds one.
 ///
 /// **More functions allow faster code.** Fluxion computes a formula with other
 /// functions than these only if the number type has them: `exp(n * log(x))`
-/// replaces `x^n` only if there are both `exp` and `log`. So the costs in
-/// `Options` change how fast a formula is, and never which functions it needs.
+/// replaces `x^n` only if there are both `exp` and `log`. Where x is known not to
+/// be negative, `cbrt(x)` and `x^(1/3)` can replace each other in the same way. So
+/// the costs in `Options` change how fast a formula is, and never which functions
+/// it needs. `expm1` and `log1p` are never computed with `exp` and `log`, nor the
+/// other way round, because that would lose digits.
 ///
 /// **A replacement is not bypassed.** Where a formula needs a function that
 /// `MathOverrides<T>` has, Fluxion computes that part with other functions only if
@@ -121,7 +132,9 @@ template<class T> struct SinCos
 /// `sqrt(x) * sqrt(x)`, which is `x`. So if `MathOverrides<T>` has
 /// - `sin` or `cos` but no `sincos`, then a `sincos` found elsewhere is not used
 /// - `pow` but not both `exp` and `log`, then `x^n` is not computed with those two
+/// - only one of `cbrt` and `pow`, then that one is not replaced by the other
 ///
+/// A replaced `exp` or `log` is not used for `expm1` or `log1p`; replace those too.
 /// The powers that need `sqrt` count as `sqrt` here. So replace `sqrt` to change
 /// how they are computed; a replaced `pow` is used for them only if `T` has no `sqrt`.
 ///

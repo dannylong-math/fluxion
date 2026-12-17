@@ -29,9 +29,12 @@ namespace detail {
     static constexpr double divide = 4;///< default of `OperationCosts::divide`
     static constexpr double select = 2;///< default of `OperationCosts::select`
     static constexpr double sqrt = 5;///< default of `OperationCosts::sqrt`
+    static constexpr double cbrt = 60;///< default of `OperationCosts::cbrt`
     static constexpr double pow = 50;///< default of `OperationCosts::pow`
     static constexpr double exp = 20;///< default of `OperationCosts::exp`
+    static constexpr double expm1 = 30;///< default of `OperationCosts::expm1`
     static constexpr double log = 20;///< default of `OperationCosts::log`
+    static constexpr double log1p = 30;///< default of `OperationCosts::log1p`
     static constexpr double sin = 30;///< default of `OperationCosts::sin`
     static constexpr double cos = 30;///< default of `OperationCosts::cos`
     static constexpr double sincos = 45;///< default of `OperationCosts::sincos`
@@ -76,9 +79,12 @@ struct OperationCosts
   double divide = detail::DefaultCosts::divide;///< `x / y`
   double select = detail::DefaultCosts::select;///< a comparison and the choice between two values
   double sqrt = detail::DefaultCosts::sqrt;///< square root
+  double cbrt = detail::DefaultCosts::cbrt;///< cube root
   double pow = detail::DefaultCosts::pow;///< a power with any exponent
   double exp = detail::DefaultCosts::exp;///< exponential function
+  double expm1 = detail::DefaultCosts::expm1;///< exponential function minus 1
   double log = detail::DefaultCosts::log;///< natural logarithm
+  double log1p = detail::DefaultCosts::log1p;///< natural logarithm of 1 + x
   double sin = detail::DefaultCosts::sin;///< sine alone
   double cos = detail::DefaultCosts::cos;///< cosine alone
   double sincos = detail::DefaultCosts::sincos;///< sine and cosine of one argument; used only if the number type
@@ -135,9 +141,12 @@ namespace detail {
       costs.divide,
       costs.select,
       costs.sqrt,
+      costs.cbrt,
       costs.pow,
       costs.exp,
+      costs.expm1,
       costs.log,
+      costs.log1p,
       costs.sin,
       costs.cos,
       costs.sincos,
