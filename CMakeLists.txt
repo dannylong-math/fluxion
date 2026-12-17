@@ -91,6 +91,7 @@ include(CTest)
 
 if(BUILD_TESTING)
   add_subdirectory(test)
+  add_subdirectory(examples)
 endif()
 
 if(fluxion_BUILD_BENCHMARKS)
