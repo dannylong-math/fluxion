@@ -7,9 +7,18 @@
 
 #include <complex>
 #include <concepts>
+#include <cstdint>
+#include <limits>
 #include <string_view>
 #include <type_traits>
 #include <valarray>
+
+// The compiler defines these macros if it has the extended floating-point types
+#if defined(__STDCPP_FLOAT16_T__) && defined(__STDCPP_BFLOAT16_T__) && defined(__STDCPP_FLOAT32_T__) \
+  && defined(__STDCPP_FLOAT64_T__) && defined(__STDCPP_FLOAT128_T__)
+#define FLUXION_TEST_EXTENDED_FLOATS
+#include <stdfloat>
+#endif
 
 #include "../static_expect.hpp"
 
@@ -82,6 +91,27 @@ struct Pair
   { return { .first = lhs.first / rhs.first, .second = lhs.second / rhs.second }; }
 };
 
+// An integer of an application, which drops the fraction of a float like those of big-integer libraries
+class BigInteger
+{
+public:
+  explicit constexpr BigInteger(std::int64_t value) : value_{ value } {}
+  explicit constexpr BigInteger(std::floating_point auto value) : value_{ static_cast<std::int64_t>(value) } {}
+
+  friend constexpr BigInteger operator-(const BigInteger &x) { return BigInteger{ -x.value_ }; }
+  friend constexpr BigInteger operator+(const BigInteger &lhs, const BigInteger &rhs)
+  { return BigInteger{ lhs.value_ + rhs.value_ }; }
+  friend constexpr BigInteger operator-(const BigInteger &lhs, const BigInteger &rhs)
+  { return BigInteger{ lhs.value_ - rhs.value_ }; }
+  friend constexpr BigInteger operator*(const BigInteger &lhs, const BigInteger &rhs)
+  { return BigInteger{ lhs.value_ * rhs.value_ }; }
+  friend constexpr BigInteger operator/(const BigInteger &lhs, const BigInteger &rhs)
+  { return BigInteger{ lhs.value_ / rhs.value_ }; }
+
+private:
+  std::int64_t value_;
+};
+
 template<class T, class Constant>
 constexpr bool converts_constants_from = std::same_as<fluxion::detail::ConstantType<T>, Constant>;
 
@@ -89,6 +119,10 @@ constexpr fluxion::Options small_options{ .scratch_limit = 1024 };
 constexpr auto small_product = fluxion::function<small_options>([](Expr lhs, Expr rhs) { return lhs * rhs; });
 using SmallProduct = decltype(small_product);
 }// namespace function_tests
+
+template<> class std::numeric_limits<function_tests::BigInteger> : public std::numeric_limits<std::int64_t>
+{
+};
 
 namespace {
 using namespace boost::ut;
@@ -178,6 +212,54 @@ const suite<"function_constexpr_custom_numbers"> function_custom_numbers_suite =
     STATIC_EXPECT(converts_constants_from<Number64, double>);
   };
 };
+
+const suite<"function_constexpr_integer_classes"> function_integer_classes_suite = [] {
+  tag("fn:fluxion::Function::operator()") / "an integer class is not a number to compute in"_test = [] {
+    STATIC_EXPECT(fluxion::detail::holds<BigInteger, float>);
+    STATIC_EXPECT(!fluxion::evaluation_number<BigInteger>);
+    STATIC_EXPECT(rejects<Product, BigInteger, BigInteger>);
+    STATIC_EXPECT(rejects<Product, BigInteger, double>);
+  };
+};
+
+#ifdef FLUXION_TEST_EXTENDED_FLOATS
+const suite<"function_constexpr_extended_floats"> function_extended_floats_suite = [] {
+  tag("fn:fluxion::Function::operator()") / "every extended floating-point type is a number to compute in"_test = [] {
+    STATIC_EXPECT(gives<std::float16_t, Product, std::float16_t, std::float16_t>);
+    STATIC_EXPECT(gives<std::bfloat16_t, Product, std::bfloat16_t, int>);
+    STATIC_EXPECT(gives<std::float32_t, Product, std::float32_t, std::float32_t>);
+    STATIC_EXPECT(gives<std::float64_t, Product, int, std::float64_t>);
+    STATIC_EXPECT(gives<std::float128_t, Product, std::float128_t, std::float128_t>);
+  };
+
+  tag("fn:fluxion::Function::operator()") / "an extended type mixes with the standard ones"_test = [] {
+    STATIC_EXPECT(gives<std::float64_t, Product, std::float64_t, double>);
+    STATIC_EXPECT(gives<std::float64_t, Product, float, std::float64_t>);
+    STATIC_EXPECT(gives<long double, Product, std::float64_t, long double>);
+    STATIC_EXPECT(gives<std::float32_t, Product, std::float32_t, float>);
+    STATIC_EXPECT(gives<double, Product, std::float16_t, double>);
+    STATIC_EXPECT(rejects<Product, std::float16_t, std::bfloat16_t>);
+  };
+};
+
+const suite<"function_constexpr_extended_complex"> function_extended_complex_suite = [] {
+  tag("fn:fluxion::Function::operator()") / "a complex number mixes with extended types that it holds"_test = [] {
+    STATIC_EXPECT(gives<std::complex<double>, Product, std::complex<double>, std::float64_t>);
+    STATIC_EXPECT(gives<std::complex<std::float64_t>, Product, std::complex<std::float64_t>, double>);
+    STATIC_EXPECT(rejects<Product, std::complex<float>, std::float64_t>);
+    STATIC_EXPECT(rejects<Product, std::complex<double>, std::float128_t>);
+    STATIC_EXPECT(rejects<Product, std::complex<std::float16_t>, float>);
+  };
+
+  tag("fn:fluxion::detail::ConstantType") / "constants keep the digits of an extended type"_test = [] {
+    STATIC_EXPECT(converts_constants_from<std::float16_t, std::float16_t>);
+    STATIC_EXPECT(converts_constants_from<std::float64_t, std::float64_t>);
+    STATIC_EXPECT(converts_constants_from<std::float128_t, std::float128_t>);
+    STATIC_EXPECT(converts_constants_from<std::complex<std::float16_t>, std::float16_t>);
+    STATIC_EXPECT(converts_constants_from<std::complex<std::float64_t>, std::float64_t>);
+  };
+};
+#endif
 
 const suite<"function_constexpr_options"> function_options_suite = [] {
   tag("fn:fluxion::function") / "options are optional and part of the type"_test = [] {

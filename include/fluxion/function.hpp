@@ -11,6 +11,7 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdlib>
+#include <limits>
 #include <type_traits>
 #include <utility>
 
@@ -27,28 +28,76 @@ namespace detail {
   template<class T>
   concept resizable = requires(T &value, std::size_t size) { value.resize(size); };
 
+  /// @brief Finds the floating-point type from which constants of the number type `T` are made.
+  ///
+  /// This is the widest of `long double`, `double` and `float` that `T` holds. If
+  /// it holds none, the type is `float`, and `evaluation_number` rejects `T`.
+  ///
+  /// @code
+  /// static_assert(std::same_as<ConstantSource<std::complex<float>>::type, float>);
+  /// @endcode
+  template<class T>
+  struct ConstantSource
+    : std::type_identity<
+        std::conditional_t<holds<T, long double>, long double, std::conditional_t<holds<T, double>, double, float>>>
+  {
+  };
+
+  /// @brief A floating-point type makes its constants itself, also if it is narrower than `float`.
+  ///
+  /// @code
+  /// static_assert(std::same_as<ConstantSource<double>::type, double>);
+  /// @endcode
+  template<std::floating_point T> struct ConstantSource<T> : std::type_identity<T>
+  {
+  };
+
+  /// @brief A type made of floating-point values, such as `std::complex` or a SIMD type, names theirs.
+  ///
+  /// Trying `T{ value }` is not enough for them: in GCC's library,
+  /// `std::complex<std::float64_t>` also accepts a `long double`, and rounds it.
+  ///
+  /// @code
+  /// static_assert(std::same_as<ConstantSource<std::complex<double>>::type, double>);
+  /// @endcode
+  template<class T>
+    requires std::floating_point<typename T::value_type> && holds<T, typename T::value_type>
+  struct ConstantSource<T> : std::type_identity<typename T::value_type>
+  {
+  };
+
 }// namespace detail
 
 /// @brief A number type that functions compute in, such as `float`, `double`,
 /// `long double` and `std::complex<double>`.
 ///
-/// Besides the floating-point types, it is any type `T` that meets all of these:
+/// Every `std::floating_point` type is one. These include the extended types of
+/// `<stdfloat>`, such as `std::float16_t` and `std::float64_t`, if the compiler has
+/// them. Any other type `T` is one if it meets all of these:
 /// - It is copyable and not an `Expr`, a `Number` or a container with `resize()`.
-/// - It has a constructor that makes it from a `float`, which may be `explicit`,
-///   and `T{ value }` with a `float` is not a narrowing conversion. So it can
-///   hold fractions. An aggregate does not count: `T{ value }` would set
-///   only its first member.
+/// - It is not an integer: `std::numeric_limits<T>::is_integer` is not `true`.
+/// - It has a constructor that makes it from a floating-point value, see
+///   "Constants" below. The constructor may be `explicit`. An aggregate does
+///   not count: `T{ value }` would set only its first member.
 /// - Unary `-` and the binary `+ - * /` accept constant values of it, and their
 ///   results convert to it implicitly.
 ///
-/// Integers are not such a type, because dividing them drops the fraction, and
-/// neither are types made from them, such as `std::complex<int>`. An integer may
-/// be mixed with an evaluation number, see `Function`.
+/// Integers are left out because they drop the fraction of a constant and of
+/// a quotient. That includes classes such as big integers, and
+/// `std::complex<int>`. An integer of a built-in type may be mixed with an
+/// evaluation number, see `Function`.
 ///
-/// **Constants** of a formula are converted as `T{ value }`. The value is a
-/// `long double`, `double` or `float`: the widest of them for which this is not a
-/// narrowing conversion. So a constructor that takes a `double` gets all digits
-/// of a `double`.
+/// **A class without `std::numeric_limits` is trusted** to hold fractions, because
+/// nothing else tells. If yours is an integer, specialize
+/// `std::numeric_limits` for it, or the constant 0.5 may silently become 0.
+///
+/// **Constants** of a formula are converted as `T{ value }`, which must not be a
+/// narrowing conversion. The value has the first of these types that fits:
+/// 1. `T` itself, if it is a floating-point type. So a `std::float128_t` gets all
+///    of its digits.
+/// 2. `T::value_type`, if that is a floating-point type, as in `std::complex`.
+/// 3. The widest of `long double`, `double` and `float`. So a constructor that
+///    takes a `double` gets all digits of a `double`.
 ///
 /// **Other functions and operators** are needed only by formulas that use
 /// them. `MathOverrides` describes how a type supplies `exp`, `log` and others.
@@ -60,8 +109,9 @@ namespace detail {
 template<class T>
 concept evaluation_number =
   std::floating_point<T>
-  || (!std::integral<T> && !expression_like<T> && !std::is_aggregate_v<T> && !detail::resizable<T> && std::copyable<T>
-      && detail::holds<T, float> && requires(const T &lhs, const T &rhs) {
+  || (std::copyable<T> && !std::numeric_limits<T>::is_integer
+      && !expression_like<T> && !std::is_aggregate_v<T> && !detail::resizable<T>
+      && detail::holds<T, typename detail::ConstantSource<T>::type> && requires(const T &lhs, const T &rhs) {
            { -lhs } -> std::convertible_to<T>;
            { lhs + rhs } -> std::convertible_to<T>;
            { lhs - rhs } -> std::convertible_to<T>;
@@ -101,15 +151,17 @@ namespace detail {
     std::common_type_t<std::conditional_t<std::integral<Args>, typename FirstNonInteger<Args...>::type, Args>...>;
 
   /// @brief The floating-point type through which constants and integers are converted to the number type `T`.
-  template<evaluation_number T>
-  using ConstantType =
-    std::conditional_t<holds<T, long double>, long double, std::conditional_t<holds<T, double>, double, float>>;
+  template<evaluation_number T> using ConstantType = ConstantSource<T>::type;
+
+  /// @brief A floating-point type whose values `T` holds without losing precision.
+  template<class Arg, class T>
+  concept converts_exactly = holds<T, Arg> && holds<ConstantType<T>, Arg>;
 
   /// @brief A number that converts to `T`: an integer, or a type that `T` holds without losing precision.
   template<class Arg, class T>
-  concept converts_to_number =
-    integer_number<Arg>
-    || (evaluation_number<Arg> && std::convertible_to<Arg, T> && (!std::floating_point<Arg> || holds<T, Arg>));
+  concept converts_to_number = integer_number<Arg>
+                               || (evaluation_number<Arg> && std::convertible_to<Arg, T>
+                                   && (!std::floating_point<Arg> || converts_exactly<Arg, T>));
 
   /// @brief Numbers that share a type to compute in.
   template<class... Args>
@@ -227,9 +279,15 @@ public:
   /// would lose precision, such as `std::complex<float>` with `double`, does not
   /// compile.
   ///
+  /// The extended floating-point types follow the same rule. Of two types with
+  /// the same values, the extended one is used: `std::float64_t` with `double`
+  /// computes in `std::float64_t`. `std::float16_t` with `std::bfloat16_t` does not
+  /// compile, because neither holds all values of the other.
+  ///
   /// An integer of any type adapts to the others and does not change the type:
   /// `f(2, 0.5F)` computes in `float`. It is rounded if it has more digits than
-  /// that type. Only integers compute in `double`.
+  /// that type, and becomes infinite if it is too large for it, as 70000 is for
+  /// `std::float16_t`. Only integers compute in `double`.
   ///
   /// A number type that is made from a `double` only explicitly does not mix
   /// with one: write `f(x, T{ 0.5 })`.

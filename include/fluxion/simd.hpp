@@ -14,6 +14,11 @@
 /// lane at a time. `MathOverrides` replaces them with those of a vector math
 /// library.
 ///
+/// **Include it before the first call with a SIMD type**, best in the header that
+/// declares the type, as `examples/vector_math.hpp` does. If a call comes first,
+/// the program is ill-formed: that call has already settled that the type has
+/// no `select`. GCC reports this as an error, but Clang does not.
+///
 /// The header needs `<experimental/simd>`, so `<fluxion/fluxion.hpp>` does not
 /// include it.
 

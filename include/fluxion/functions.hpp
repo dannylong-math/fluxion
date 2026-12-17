@@ -46,7 +46,8 @@ template<class T> struct SinCos
 /// Where a formula needs `exp` of a number of type `T`, the call uses the
 /// first of these that exists:
 /// 1. `MathOverrides<T>::exp(x)`, if you specialize this template.
-/// 2. `std::exp(x)`, if `T` is `float`, `double` or `long double`.
+/// 2. `std::exp(x)`, if `T` is a `std::floating_point` type: `float`, `double`,
+///    `long double` or an extended one of `<stdfloat>`, such as `std::float64_t`.
 /// 3. `exp(x)`, found by argument-dependent lookup: a function in the namespace
 ///    of `T`. `std::complex` and `std::experimental::simd` bring theirs.
 ///
