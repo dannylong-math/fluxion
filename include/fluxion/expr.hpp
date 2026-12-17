@@ -43,13 +43,18 @@ namespace detail {
 /// result can differ from those of the formula as written.
 ///
 /// **Constants** are expressions without variables. Arithmetic on numbers gives
-/// a number at once, so `Expr{ 1 } / 3` is the fraction 1/3. A math function of
-/// a number stays a formula, unless its result is exact, as for `exp(Expr{ 0 })`.
-/// So `exp(Expr{ 2 })` is computed in the number type of the call, and a
-/// `long double` gets all its digits. Such a formula may have up to 64 parts
-/// after simplification: numbers, operations and functions, where equal parts
-/// count once. `exp(sqrt(Expr{ 2 }))` has 3. An expression with variables has no
-/// limit.
+/// a number at once, so `Expr{ 1 } / 3` is the fraction 1/3. A power with an exact
+/// integer as exponent is arithmetic too, also for a `double` base:
+/// `pow(Expr{ 10.0 }, 3)` is the number 1000.0, and `pow(Expr{ 10.0 }, 400)` is a
+/// mistake, because it is infinite. With any other exponent, `pow` of numbers
+/// stays a formula.
+///
+/// Any other math function of a number stays a formula, unless its result is
+/// exact, as for `exp(Expr{ 0 })`. So `exp(Expr{ 2 })` is computed in the number
+/// type of the call, and a `long double` gets all its digits. Such a formula may
+/// have up to 64 parts after simplification: numbers, operations and functions,
+/// where equal parts count once. `exp(sqrt(Expr{ 2 }))` has 3. An expression with
+/// variables has no limit.
 ///
 /// **Mistakes** throw `expression_error`, which is a compile error when the
 /// expression is part of a `function`:

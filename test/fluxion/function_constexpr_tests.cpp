@@ -98,6 +98,15 @@ const suite<"function_constexpr_arguments"> function_arguments_suite = [] {
   };
 };
 
+const suite<"function_constexpr_numbers"> function_numbers_suite = [] {
+  tag("fn:fluxion::Function::operator()") / "a type made from integers is not a number to compute in"_test = [] {
+    STATIC_EXPECT(!fluxion::evaluation_number<int>);
+    STATIC_EXPECT(!fluxion::evaluation_number<std::complex<int>>);
+    STATIC_EXPECT(rejects<Product, std::complex<int>, std::complex<int>>);
+    STATIC_EXPECT(rejects<Product, std::complex<int>, int>);
+  };
+};
+
 // Breaking a rule is a static_assert in Function, so the tests check its condition
 const suite<"function_constexpr_rules"> function_rules_suite = [] {
   using namespace fluxion::detail;

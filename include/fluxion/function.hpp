@@ -18,13 +18,21 @@ namespace fluxion {
 /// @brief A number type that functions compute in, such as `float`, `double`,
 /// `long double` and `std::complex<double>`.
 ///
-/// Besides the floating-point types, it is any copyable type with `+ - * /`
-/// that a `float` converts to implicitly. Integers are not such a type, but
-/// may be mixed with one, see `Function`.
+/// Besides the floating-point types, it is any type `T` that meets all of these:
+/// - It is copyable and not an `Expr`.
+/// - A `float` converts to it implicitly, and `T{ value }` with a `float` is not
+///   a narrowing conversion. So it can hold fractions.
+/// - Unary `-` and the binary `+ - * /` accept constant values of it, and their
+///   results convert to it implicitly.
+///
+/// Integers are not such a type, because dividing them drops the fraction, and
+/// neither are types made from them, such as `std::complex<int>`. An integer may
+/// be mixed with an evaluation number, see `Function`.
 template<class T>
 concept evaluation_number = std::floating_point<T>
                             || (!std::integral<T> && !std::same_as<T, Expr> && std::copyable<T>
-                                && std::convertible_to<float, T> && requires(const T &lhs, const T &rhs) {
+                                && std::convertible_to<float, T> && requires(float value) { T{ value }; }// not narrowing
+                                && requires(const T &lhs, const T &rhs) {
                                      { -lhs } -> std::convertible_to<T>;
                                      { lhs + rhs } -> std::convertible_to<T>;
                                      { lhs - rhs } -> std::convertible_to<T>;
