@@ -13,9 +13,9 @@
 // Everything Fluxion needs to know about the type is in its own namespace
 namespace motion {
 
-// The rate is per second
 struct Rate
 {
+  // The rate is per second
   double value = 0.0;
 };
 
