@@ -31,7 +31,8 @@ def write_index(root: Path, cfg: dict, coverage_dir: Path | None, out_dir: Path,
     funcs, types = functions.collect(root, rules["inputs"], rules["public_paths"], doxygen, rules.get("require_examples", False))
     cov = covdata.Coverage.load(coverage_dir) if coverage_dir else None
     entries = index.build(funcs, cov, rules)
-    data = index.to_json(entries, cov is not None, types)
+    paths = sorted(p.relative_to(root).as_posix() for i in rules["inputs"] for p in (root / i).rglob("*") if p.is_file())
+    data = index.to_json(entries, cov is not None, types, index.gaps(cov, paths))
     text = index.markdown(entries)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "functions.json").write_text(json.dumps(data, indent=2) + "\n")
@@ -39,11 +40,12 @@ def write_index(root: Path, cfg: dict, coverage_dir: Path | None, out_dir: Path,
     return data, text
 
 
-def run_gates(root: Path, cfg: dict, workflow: str, base: str, head: str | None, index_data: dict) -> list[gates.Result]:
+def run_gates(root: Path, cfg: dict, workflow: str, base: str, head: str | None, index_data: dict, local: bool = False) -> list[gates.Result]:
+    """Run a workflow's checks, with `local` also its `local_checks`."""
     merge_base, diff = prsize.changes(str(root), base, head)
     counts = prsize.count_all(str(root), merge_base, head, diff, cfg["pr_size"])
-    change = gates.Change(diff, counts, index_data["functions"], index_data.get("measured", False), index_data.get("types", []))
-    return gates.run(change, workflow, cfg)
+    change = gates.Change(diff, counts, index_data["functions"], index_data.get("measured", False), index_data.get("types", []), index_data.get("gaps", []))
+    return gates.run(change, workflow, cfg, local)
 
 
 def coverage_preset(root: Path) -> str:
@@ -90,12 +92,13 @@ def clear_task(root: Path) -> bool:
 
 
 def check(root: Path, cfg: dict, workflow: str, base: str, run=subprocess.run) -> tuple[str, str]:
-    """Build, test, measure coverage and run the gates on the working tree.
+    """Build, test, measure coverage and run the gates on the working tree,
+    the local ones included.
     Returns the verdict (pass, ask, fail) and a Markdown report."""
     code, output, data = build_and_index(root, cfg, run)
     if code != 0 or data is None:
         return gates.FAIL, f"## Gates: {workflow}\n\nThe build or the tests failed:\n\n```\n{output}\n```\n"
-    results = run_gates(root, cfg, workflow, base, None, data)
+    results = run_gates(root, cfg, workflow, base, None, data, local=True)
     return gates.verdict(results), gates.markdown(results, workflow)
 
 

@@ -101,12 +101,23 @@ scripts), annotated sources (`index.html`, or `html/` with Clang), and
 `raw/`, the per-line data with branches, conditions and paths that tools
 read (gcov JSON from GCC, `llvm-cov export` LCOV and JSON from Clang).
 
-In a pull request, **Codecov decides** (`codecov.yml`): its `codecov/patch`
-status fails unless every line you add or change is fully covered, with all of
-its branches. No local check repeats this, so read the report before you push.
-The table counts each type that a template is used with separately. Write
+**Before you open a pull request**, check the code you changed:
+
+```bash
+python3 tools/pipeline/pipeline.py check
+```
+
+It runs the coverage build and then the gates (see "Gates"). `changed_covered`
+fails unless every line and branch of each function you touched is reached, and
+lists what is missing. It judges each version of a template on its own:
+`pick<int>` reaching a branch does not cover it for `pick<long>`. Write
 templates so that every branch can be reached with every type, for example with
 `if constexpr`, as the integer constructor of `Number` does.
+
+In the pull request, **Codecov decides** (`codecov.yml`): its `codecov/patch`
+status fails unless every line you add or change is fully covered, with all of
+its branches. It merges the versions of a template and looks only at the
+changed lines, so the local check is the stricter one.
 
 The coverage build skips clang-tidy and cppcheck so that it is quick to
 repeat, and runs without sanitizers: their checks would count as branches
@@ -173,8 +184,8 @@ workflow agent; the rest are listed in the PR.
 A task's workflow (see `.github/pipeline.toml`, `[workflows.*]`) decides
 which checks its change must pass: for example documentation of the public
 functions in the files it touches, no new `NOLINT` or other suppression, and no
-change to the files that set the rules. Coverage of the changed code is not one
-of them: Codecov checks it (see "Coverage"). Run them on your working tree at any time:
+change to the files that set the rules. Run them on your working tree at any
+time; new files count even before you `git add` them:
 
 ```bash
 python3 tools/pipeline/pipeline.py check --workflow implement-feature
@@ -193,7 +204,8 @@ runs `check` each time you try to finish, and sends you back to work while a gat
 failures in a row it lets you stop: then ask the user how to go on, and never
 weaken a gate. `task clear` ends the task once its PR is open. CI runs the
 same gates on every PR, choosing the workflow from its `workflow:<name>`
-label.
+label, except the `local_checks`: there, Codecov judges the coverage of the
+changed code.
 
 ## Pull requests
 

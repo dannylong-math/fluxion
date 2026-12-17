@@ -1,6 +1,7 @@
 # fluxion
 
 [![ci](https://github.com/dannylong-math/fluxion/actions/workflows/ci.yml/badge.svg)](https://github.com/dannylong-math/fluxion/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/dannylong-math/fluxion/graph/badge.svg)](https://codecov.io/gh/dannylong-math/fluxion)
 
 
 

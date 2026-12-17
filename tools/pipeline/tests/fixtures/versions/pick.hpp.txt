@@ -1,0 +1,13 @@
+template<class T> int pick(T value, T low)
+{
+  const auto above = [low](T x) {// not the end: }
+    if (x > low) {
+      return 1;
+    }
+    return 0;
+  };
+  if (value == T{ 7 }) {
+    return 7;
+  }
+  return above(value);
+}

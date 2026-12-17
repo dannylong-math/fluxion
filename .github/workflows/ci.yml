@@ -124,7 +124,8 @@ jobs:
           fi
 
       # The gates of the PR's workflow, named by a `workflow:<name>` label
-      # (`default` without one). A failing gate fails this job; a gate that
+      # (`default` without one), without its local_checks: Codecov judges the
+      # coverage of the changed code. A failing gate fails this job; a gate that
       # needs a reviewer's approval is reported as a warning.
       - name: Gates
         if: github.event_name == 'pull_request'

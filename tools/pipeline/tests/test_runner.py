@@ -1,3 +1,4 @@
+import json
 import shutil
 import subprocess
 import tempfile
@@ -74,18 +75,20 @@ class Tasks(Repo):
 
 @unittest.skipUnless(shutil.which("doxygen"), "needs doxygen")
 class Check(Repo):
-    def use_coverage_gate(self):
-        """Give implement-feature a gate that the reports above can fail. This
-        project leaves the coverage of changed code to Codecov."""
-        table = "[workflows.implement-feature]\nchecks = ["
-        self.assertIn(table, CONFIG)
-        Path(self.root, ".github/pipeline.toml").write_text(CONFIG.replace(table, table + '"changed_covered", '))
-        self.git("commit", "-qm", "coverage gate", ".github/pipeline.toml")  # a change to it would fail a gate
-
     def test_passes_with_full_coverage(self):
         verdict, report = runner.check(self.root, runner.load_config(self.root), "implement-feature", "main", fake_cmake(FULL))
         self.assertEqual(verdict, "pass", report)
         self.assertTrue(Path(self.root, "out/functions/functions.json").exists())
+
+    def test_a_gap_fails_locally_and_is_left_to_codecov_in_ci(self):
+        cfg = runner.load_config(self.root)
+        for workflow in ("implement-feature", "fix-bug", "refactor", "optimize", "default"):
+            verdict, report = runner.check(self.root, cfg, workflow, "main", fake_cmake(HALF))
+            self.assertEqual(verdict, "fail")
+            self.assertIn("src/a.cpp: never takes a branch on lines 4", report)
+            data = json.loads(Path(self.root, "out/functions/functions.json").read_text())
+            ci = runner.run_gates(self.root, cfg, workflow, "main", None, data)
+            self.assertNotIn("changed_covered", [r.check for r in ci])
 
     def test_fails_when_the_build_fails(self):
         verdict, report = runner.check(self.root, runner.load_config(self.root), "default", "main", fake_cmake(None, 1))
@@ -93,7 +96,6 @@ class Check(Repo):
         self.assertIn("The build or the tests failed", report)
 
     def test_stop_hook(self):
-        self.use_coverage_gate()
         hook = {"cwd": str(self.root / "src")}
         self.assertEqual(runner.stop_hook(hook, fake_cmake(HALF)), (0, ""))  # no task: does nothing
         runner.write_task(self.root, {"workflow": "implement-feature", "base": "main"})
@@ -108,7 +110,6 @@ class Check(Repo):
         self.assertEqual((code, runner.read_task(self.root)["attempts"]), (0, 0))
 
     def test_stop_hook_of_a_subagent(self):
-        self.use_coverage_gate()
         hook = {"cwd": str(self.root), "agent_id": "a/1"}
         for _ in range(3):
             code, report = runner.stop_hook(hook, fake_cmake(HALF), workflow="implement-feature", base="main")

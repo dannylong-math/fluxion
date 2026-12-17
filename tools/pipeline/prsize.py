@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import subprocess
 from dataclasses import dataclass, field
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 from cppsource import code_lines
 
@@ -114,13 +114,29 @@ def changes(repo: str, base: str, head: str | None) -> tuple[str, list[FileChang
     """The merge base of `base` and `head` and the changes since it.
 
     `head` None means the working tree, so an agent can check its work
-    before it commits.
+    before it commits. That includes new files git does not track yet, unless
+    they are ignored.
     """
     merge_base = _git(repo, "merge-base", base, head or "HEAD").strip()
     diff_args = ["diff", "-U0", "--no-color", "--no-ext-diff", "-M", merge_base]
     if head is not None:
         diff_args.append(head)
-    return merge_base, parse_diff(_git(repo, *diff_args))
+    diff = parse_diff(_git(repo, *diff_args))
+    if head is None:
+        diff += untracked(repo)
+    return merge_base, diff
+
+
+def untracked(repo: str) -> list[FileChange]:
+    """The text files git does not know yet, as files that were added."""
+    found = []
+    for path in _git(repo, "ls-files", "--others", "--exclude-standard", "-z").split("\0"):
+        file = Path(repo, path)
+        if not file.is_file() or b"\0" in (data := file.read_bytes()):
+            continue
+        text = data.decode("utf-8", errors="replace").splitlines()
+        found.append(FileChange(path, None, added=list(range(1, len(text) + 1)), added_text=text))
+    return found
 
 
 def count_all(repo: str, merge_base: str, head: str | None, diff: list[FileChange], cfg: dict) -> list[Count]:

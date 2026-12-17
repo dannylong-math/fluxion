@@ -1,0 +1,319 @@
+{
+ "files": [
+  {
+   "file": "pick.hpp.txt",
+   "functions": [
+    {
+     "name": "_Z4pickIiEiT_S0_",
+     "demangled_name": "int pick<int>(int, int)",
+     "start_line": 1,
+     "start_column": 23,
+     "end_line": 13,
+     "execution_count": 0
+    },
+    {
+     "name": "_Z4pickIlEiT_S0_",
+     "demangled_name": "int pick<long>(long, long)",
+     "start_line": 1,
+     "start_column": 23,
+     "end_line": 13,
+     "execution_count": 2
+    },
+    {
+     "name": "_ZZ4pickIiEiT_S0_ENKUliE_clEi",
+     "demangled_name": "pick<int>(int, int)::{lambda(int)#1}::operator()(int) const",
+     "start_line": 3,
+     "start_column": 22,
+     "end_line": 3,
+     "execution_count": 0
+    },
+    {
+     "name": "_ZZ4pickIlEiT_S0_ENKUllE_clEl",
+     "demangled_name": "pick<long>(long, long)::{lambda(long)#1}::operator()(long) const",
+     "start_line": 3,
+     "start_column": 22,
+     "end_line": 3,
+     "execution_count": 1
+    }
+   ],
+   "lines": [
+    {
+     "line_number": 1,
+     "function_name": "_Z4pickIiEiT_S0_",
+     "count": 0,
+     "unexecuted_block": true,
+     "block_ids": [],
+     "branches": [],
+     "calls": [],
+     "conditions": []
+    },
+    {
+     "line_number": 3,
+     "function_name": "_Z4pickIiEiT_S0_",
+     "count": 0,
+     "unexecuted_block": true,
+     "block_ids": [],
+     "branches": [],
+     "calls": [],
+     "conditions": []
+    },
+    {
+     "line_number": 9,
+     "function_name": "_Z4pickIiEiT_S0_",
+     "count": 0,
+     "unexecuted_block": true,
+     "block_ids": [
+      2
+     ],
+     "branches": [
+      {
+       "count": 0,
+       "throw": false,
+       "fallthrough": true,
+       "source_block_id": 2,
+       "destination_block_id": 3
+      },
+      {
+       "count": 0,
+       "throw": false,
+       "fallthrough": false,
+       "source_block_id": 2,
+       "destination_block_id": 4
+      }
+     ],
+     "calls": [],
+     "conditions": [
+      {
+       "count": 2,
+       "covered": 0,
+       "not_covered_true": [
+        0
+       ],
+       "not_covered_false": [
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "line_number": 10,
+     "function_name": "_Z4pickIiEiT_S0_",
+     "count": 0,
+     "unexecuted_block": true,
+     "block_ids": [
+      3
+     ],
+     "branches": [],
+     "calls": [],
+     "conditions": []
+    },
+    {
+     "line_number": 12,
+     "function_name": "_Z4pickIiEiT_S0_",
+     "count": 0,
+     "unexecuted_block": true,
+     "block_ids": [
+      4
+     ],
+     "branches": [],
+     "calls": [
+      {
+       "source_block_id": 4,
+       "destination_block_id": 1,
+       "returned": 0
+      }
+     ],
+     "conditions": []
+    },
+    {
+     "line_number": 1,
+     "function_name": "_Z4pickIlEiT_S0_",
+     "count": 2,
+     "unexecuted_block": false,
+     "block_ids": [],
+     "branches": [],
+     "calls": [],
+     "conditions": []
+    },
+    {
+     "line_number": 3,
+     "function_name": "_Z4pickIlEiT_S0_",
+     "count": 2,
+     "unexecuted_block": false,
+     "block_ids": [],
+     "branches": [],
+     "calls": [],
+     "conditions": []
+    },
+    {
+     "line_number": 9,
+     "function_name": "_Z4pickIlEiT_S0_",
+     "count": 2,
+     "unexecuted_block": false,
+     "block_ids": [
+      2
+     ],
+     "branches": [
+      {
+       "count": 1,
+       "throw": false,
+       "fallthrough": true,
+       "source_block_id": 2,
+       "destination_block_id": 3
+      },
+      {
+       "count": 1,
+       "throw": false,
+       "fallthrough": false,
+       "source_block_id": 2,
+       "destination_block_id": 4
+      }
+     ],
+     "calls": [],
+     "conditions": [
+      {
+       "count": 2,
+       "covered": 2,
+       "not_covered_true": [],
+       "not_covered_false": []
+      }
+     ]
+    },
+    {
+     "line_number": 10,
+     "function_name": "_Z4pickIlEiT_S0_",
+     "count": 1,
+     "unexecuted_block": false,
+     "block_ids": [
+      3
+     ],
+     "branches": [],
+     "calls": [],
+     "conditions": []
+    },
+    {
+     "line_number": 12,
+     "function_name": "_Z4pickIlEiT_S0_",
+     "count": 1,
+     "unexecuted_block": false,
+     "block_ids": [
+      4
+     ],
+     "branches": [],
+     "calls": [
+      {
+       "source_block_id": 4,
+       "destination_block_id": 1,
+       "returned": 1
+      }
+     ],
+     "conditions": []
+    },
+    {
+     "line_number": 3,
+     "function_name": "_ZZ4pickIiEiT_S0_ENKUliE_clEi",
+     "count": 0,
+     "unexecuted_block": true,
+     "block_ids": [],
+     "branches": [],
+     "calls": [],
+     "conditions": []
+    },
+    {
+     "line_number": 3,
+     "function_name": "_ZZ4pickIlEiT_S0_ENKUllE_clEl",
+     "count": 1,
+     "unexecuted_block": false,
+     "block_ids": [],
+     "branches": [],
+     "calls": [],
+     "conditions": []
+    },
+    {
+     "line_number": 4,
+     "count": 1,
+     "unexecuted_block": true,
+     "block_ids": [
+      2,
+      2
+     ],
+     "branches": [
+      {
+       "count": 0,
+       "throw": false,
+       "fallthrough": true,
+       "source_block_id": 2,
+       "destination_block_id": 3
+      },
+      {
+       "count": 0,
+       "throw": false,
+       "fallthrough": false,
+       "source_block_id": 2,
+       "destination_block_id": 4
+      },
+      {
+       "count": 1,
+       "throw": false,
+       "fallthrough": true,
+       "source_block_id": 2,
+       "destination_block_id": 3
+      },
+      {
+       "count": 0,
+       "throw": false,
+       "fallthrough": false,
+       "source_block_id": 2,
+       "destination_block_id": 4
+      }
+     ],
+     "calls": [],
+     "conditions": [
+      {
+       "count": 2,
+       "covered": 0,
+       "not_covered_true": [
+        0
+       ],
+       "not_covered_false": [
+        0
+       ]
+      },
+      {
+       "count": 2,
+       "covered": 1,
+       "not_covered_true": [],
+       "not_covered_false": [
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "line_number": 5,
+     "count": 1,
+     "unexecuted_block": true,
+     "block_ids": [
+      3,
+      3
+     ],
+     "branches": [],
+     "calls": [],
+     "conditions": []
+    },
+    {
+     "line_number": 7,
+     "count": 0,
+     "unexecuted_block": true,
+     "block_ids": [
+      4,
+      4
+     ],
+     "branches": [],
+     "calls": [],
+     "conditions": []
+    }
+   ]
+  }
+ ]
+}

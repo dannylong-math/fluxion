@@ -134,7 +134,10 @@ bare numbers elsewhere as magic numbers.
    ```
 
    This runs the whole suite and reports line, branch, MC/DC and (GCC 15+)
-   path coverage. Branch coverage of the code you changed must be 100%.
+   path coverage. Line and branch coverage of the functions you changed must
+   be 100%, for each type a template is used with;
+   `python3 tools/pipeline/pipeline.py check` runs the same and lists every
+   gap (AGENTS.md, "Coverage").
 3. **Before a merge**, the strict build and full suite with both compilers
    (only Clang in a Clang-only project), plus the fuzz tests
    (`ctest -L fuzz`).

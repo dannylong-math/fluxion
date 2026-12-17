@@ -47,7 +47,16 @@ def build(functions: list[Function], coverage: Coverage | None, rules: dict) -> 
     return entries
 
 
-def to_json(entries: list[Entry], measured: bool = True, types: list[Type] | None = None) -> dict:
+def gaps(coverage: Coverage | None, paths: list[str]) -> list[dict]:
+    """Every line or branch in `paths` that some version of a function never
+    reaches: what the `changed_covered` gate looks at."""
+    if coverage is None:
+        return []
+    found = ((path, coverage.find(path)) for path in paths)
+    return [{"file": path, **asdict(gap)} for path, fc in found if fc for gap in fc.gaps()]
+
+
+def to_json(entries: list[Entry], measured: bool = True, types: list[Type] | None = None, missing: list[dict] | None = None) -> dict:
     def metric(m: Metric | None) -> dict | None:
         return None if m is None else {"covered": m.covered, "total": m.total, "percent": round(m.percent(), 1)}
 
@@ -70,7 +79,7 @@ def to_json(entries: list[Entry], measured: bool = True, types: list[Type] | Non
             }
         out.append(item)
     counts = {s: sum(e.status == s for e in entries) for s in STATUSES}
-    return {"version": 1, "measured": measured, "counts": counts, "functions": out, "types": [asdict(t) for t in types or []]}
+    return {"version": 1, "measured": measured, "counts": counts, "functions": out, "types": [asdict(t) for t in types or []], "gaps": missing or []}
 
 
 def markdown(entries: list[Entry]) -> str:

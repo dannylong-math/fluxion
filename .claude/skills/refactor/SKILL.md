@@ -6,8 +6,8 @@ description: How to make given functions simpler without changing what they do, 
 # Refactor
 
 Gates: no suppressions, no rule files changed, every public function in the
-files you touch documented. Codecov checks in the PR that every line and
-branch you change is covered (AGENTS.md, "Coverage").
+files you touch documented, and every line and branch of the functions you
+change covered, in each version of a template (AGENTS.md, "Coverage").
 
 1. Before you start, the targets must be fully covered: run
    `python3 tools/pipeline/pipeline.py check` and read the index. If they are

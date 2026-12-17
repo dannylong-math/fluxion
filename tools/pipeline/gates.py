@@ -29,6 +29,7 @@ class Change:
     functions: list[dict]  # entries of functions.json
     measured: bool  # whether the index has coverage
     types: list[dict] = field(default_factory=list)  # classes, from functions.json
+    gaps: list[dict] = field(default_factory=list)  # lines and branches not reached, from functions.json
 
 
 def _changed_functions(change: Change) -> list[dict]:
@@ -97,7 +98,29 @@ def tests_added(change: Change, gates: dict) -> Result:
 
 
 def changed_covered(change: Change, gates: dict) -> Result:
-    return _coverage_result("changed_covered", _changed_functions(change), change, gates)
+    """Every line and branch of the library code a change touches is reached,
+    in each version of a template. Stricter than Codecov, which merges the
+    versions and looks only at the changed lines, not at their functions."""
+    check = "changed_covered"
+    lines = {(c.path, n) for c, count in zip(change.diff, change.counts) if count.kind == "code" for n in c.added}
+    if not lines:
+        return Result(check, PASS, "no library code changed")
+    if not change.measured:
+        return Result(check, FAIL, "coverage was not measured: run the coverage workflow first")
+    funcs = _changed_functions(change)
+    lines |= {(f["body_file"], n) for f in funcs for n in range(f["body_start"], f["body_end"] + 1)}
+    missing: dict[tuple[str, str], dict[str, list[str]]] = {}
+    for gap in change.gaps:
+        if (gap["file"], gap["line"]) in lines:
+            kinds = missing.setdefault((gap["file"], gap["version"]), {"line": [], "branch": []})
+            kinds[gap["kind"]].append(str(gap["line"]))
+    fails = [f"{f['signature']}: no test runs it" for f in funcs if f["coverage"] is None]
+    for (path, version), kinds in missing.items():
+        what = [f"{text} {', '.join(kinds[kind])}" for kind, text in (("line", "never runs lines"), ("branch", "never takes a branch on lines")) if kinds[kind]]
+        fails.append(f"{path}{f', `{version}`' if version else ''}: {'; '.join(what)}")
+    if fails:
+        return Result(check, FAIL, "add tests that reach this code: " + "; ".join(fails))
+    return Result(check, PASS, f"every line and branch of {len(funcs)} changed function(s) is reached, in each version of a template")
 
 
 def targets_covered(change: Change, gates: dict) -> Result:
@@ -131,11 +154,12 @@ CHECKS = {
 }
 
 
-def run(change: Change, workflow: str, cfg: dict) -> list[Result]:
+def run(change: Change, workflow: str, cfg: dict, local: bool = False) -> list[Result]:
     workflows = cfg["workflows"]
     if workflow not in workflows:
         raise KeyError(f"unknown workflow {workflow!r}; known: {', '.join(sorted(workflows))}")
-    return [CHECKS[name](change, cfg["gates"]) for name in workflows[workflow]["checks"]]
+    names = workflows[workflow]["checks"] + (workflows[workflow].get("local_checks", []) if local else [])
+    return [CHECKS[name](change, cfg["gates"]) for name in names]
 
 
 def verdict(results: list[Result]) -> str:
