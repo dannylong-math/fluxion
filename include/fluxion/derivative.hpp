@@ -53,6 +53,9 @@ template<expression_like Expression> [[nodiscard]] constexpr Expr diff(Expressio
 /// `expression`, however many components there are. That is much less than one
 /// `diff` for each of them.
 ///
+/// The result is written out, with a formula of its own for each component, only
+/// if `expression` uses `unroll` for `variable`, see "Derivatives" at `unroll`.
+///
 /// @code
 /// constexpr auto pull = function([](Vec<3> x) { return gradient(dot(x, x), x); });  // 2*x(i)
 /// @endcode
@@ -79,7 +82,7 @@ template<expression_like Expression, std::size_t Size>
 /// of its own for each entry. An entry that is always 0, such as the derivative of
 /// a production rate by a species that does not affect it, needs no operations and
 /// adds no term to a sum over the matrix. A function that returns the matrix still
-/// gives all entries.
+/// gives all entries. "Derivatives" at `unroll` has the full rule.
 ///
 /// @code
 /// constexpr auto slopes = function([](Vec<3> x, Index i) { return jacobian(vec<3>(i, x(i) * x(i)), x); });
@@ -105,7 +108,8 @@ template<std::size_t Rows, std::size_t Columns>
 ///
 /// The result is a full matrix, with both halves. Fluxion uses the symmetry to
 /// save work. If a function returns the Hessian, its numbers are exactly
-/// symmetric, without any difference from rounding.
+/// symmetric, without any difference from rounding. It is written out in the same
+/// cases as the gradient.
 ///
 /// @code
 /// constexpr auto curvature = function([](Vec<3> x) { return hessian(pow(sum(x), 2), x); });  // 2 everywhere

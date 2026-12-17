@@ -36,11 +36,15 @@ namespace fluxion {
 /// Subscripts are written in parentheses, as in `x(i)` and `a(i, j)`, and count
 /// from 0. Square brackets do not compile.
 ///
-/// **Range.** A sum, product or `vec` gives its index all values for which every
-/// subscript in its term is in range. In `sum(i, x(i))` with a `Vec<3>`, `i` runs
+/// **Range.** A sum, product or `vec` gives its index all values from 0 on for which
+/// every subscript in its term is in range. In `sum(i, x(i))` with a `Vec<3>`, `i` runs
 /// over 0, 1 and 2. `x(i + 1)` is the component after `x(i)`, so in
 /// `sum(i, x(i + 1) - x(i))` it runs over 0 and 1. An index can be used in any number
 /// of sums, and has a range of its own in each.
+///
+/// An index is never negative, also if all its subscripts are shifted. For the same `x`,
+/// `sum(i, x(i + 1))` is `x(1) + x(2)`, without `x(0)`. In `sum(i, x(i - 1))`, `i` runs
+/// over 1, 2 and 3, which adds up all components.
 ///
 /// **Sizes.** All vectors that a term subscripts with the same index have to have
 /// the same size, so that a sum cannot silently stop at the shortest one. A
@@ -177,16 +181,21 @@ namespace detail {
 /// symmetric. Tables with the same size and the same entries count as the same.
 ///
 /// **An entry outside the domain of a function** is common: a feed has a 0 for each
-/// component that is absent. What it does depends on the subscript:
-/// - With an `Index`, an entry counts as a value at run time, and so never throws.
-///   If an entry is 0, `sum(i, 1 / table(i))` is infinite, `log(table(i))` is minus
-///   infinity there, and `sum(i, table(i) * log(table(i)))` is NaN.
-/// - Written out by `unroll` or with a fixed subscript, an entry is a number in the
-///   formula like any other. Then all three throw `expression_error`, as listed for
-///   `Expr`, even in a term with the coefficient 0.
+/// component that is absent. What it does depends on the subscripts:
+/// - With an `Index` that is not written out, as in `table(i)` or `table(i, 0)`, an
+///   entry counts as a value at run time, and so never throws. If an entry is 0,
+///   `sum(i, 1 / table(i))` is infinite, `log(table(i))` is minus infinity there, and
+///   `sum(i, table(i) * log(table(i)))` is NaN.
+/// - If every `Index` among the subscripts is written out, see `unroll`, an entry is
+///   a number in the formula like any other. Then all three throw
+///   `expression_error`, as listed for `Expr`, even in a term with the coefficient 0.
 ///
-/// `xlogx(table(i))` is 0 for such an entry in both cases. The same holds for the
-/// components of a `Vec` whose place a table takes.
+/// `xlogx(table(i))` is 0 for such an entry in both cases. A `Vec` or `Mat` whose
+/// place a table takes follows the same rules. With integers only, as in `x(0)`, its
+/// component is a number in the formula too.
+///
+/// `table(0)` itself is a `double`, so C++ and not Fluxion computes `1 / table(0)`. To
+/// use it with a function, make it an expression: `log(Expr{ table(0) })`.
 ///
 /// A call computes with the entries converted to its number type, so a
 /// `long double` gets only the digits of a `double`. Data that is known only at
@@ -476,7 +485,18 @@ public:
 /// were marked with `unroll`. The same goes for `sum` and `dot` of the vector, and for
 /// the sums of a function that it is inserted into. With `production` from the
 /// example, `sum(i, mass(i) * production(rate)(i))` has no term for a component that
-/// is always 0. A `jacobian` of the vector is written out as well.
+/// is always 0.
+///
+/// **Derivatives.** A `gradient`, `jacobian` or `hessian` by `x` is written out if the
+/// formula that it differentiates was built with a written-out sum, product or
+/// vector in which `x` occurs, even if that part cancels. A `jacobian` is also written
+/// out if its vector is. Fixed subscripts alone, as in `x(0) * x(0)`, do not cause it.
+///
+/// With `x` of size N, a written-out `gradient(f, x)` means the same as
+/// `vec<N>(unroll(i), diff(f, x(i)))`, and any other the same as
+/// `vec<N>(i, diff(f, x(i)))`. The matrices follow this rule with both of their
+/// indices. So a written-out derivative needs no operations for an entry that is
+/// always 0, and has the rules above for tables and for sums over it.
 ///
 /// The compile time and the size of the program grow with the number of terms that
 /// remain. Without `unroll` they do not depend on the number of components.
