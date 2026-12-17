@@ -6,6 +6,7 @@
 
 #include <fluxion/expr.hpp>
 #include <fluxion/number.hpp>
+#include <fluxion/options.hpp>
 
 #include <concepts>
 #include <cstddef>
@@ -15,45 +16,100 @@
 
 namespace fluxion {
 
+/// @brief Parts of the library that are not for users.
+namespace detail {
+
+  /// @brief A type that `T{ value }` can make from a `Value` without a narrowing conversion.
+  template<class T, class Value>
+  concept holds = requires(Value value) { T{ value }; };
+
+  /// @brief A type whose size can change, such as `std::valarray`, so it has none for a constant.
+  template<class T>
+  concept resizable = requires(T &value, std::size_t size) { value.resize(size); };
+
+}// namespace detail
+
 /// @brief A number type that functions compute in, such as `float`, `double`,
 /// `long double` and `std::complex<double>`.
 ///
 /// Besides the floating-point types, it is any type `T` that meets all of these:
-/// - It is copyable and not an `Expr`.
-/// - A `float` converts to it implicitly, and `T{ value }` with a `float` is not
-///   a narrowing conversion. So it can hold fractions.
+/// - It is copyable and not an `Expr`, a `Number` or a container with `resize()`.
+/// - It has a constructor that makes it from a `float`, which may be `explicit`,
+///   and `T{ value }` with a `float` is not a narrowing conversion. So it can
+///   hold fractions. An aggregate does not count: `T{ value }` would set
+///   only its first member.
 /// - Unary `-` and the binary `+ - * /` accept constant values of it, and their
 ///   results convert to it implicitly.
 ///
 /// Integers are not such a type, because dividing them drops the fraction, and
 /// neither are types made from them, such as `std::complex<int>`. An integer may
 /// be mixed with an evaluation number, see `Function`.
+///
+/// **Constants** of a formula are converted as `T{ value }`. The value is a
+/// `long double`, `double` or `float`: the widest of them for which this is not a
+/// narrowing conversion. So a constructor that takes a `double` gets all digits
+/// of a `double`.
+///
+/// **Other functions and operators** are needed only by formulas that use
+/// them. `MathOverrides` describes how a type supplies `exp`, `log` and others.
+/// Conditions need the comparison operators.
+///
+/// SIMD types are evaluation numbers too, such as
+/// `std::experimental::native_simd<double>`: one call then computes several states
+/// at once. See `<fluxion/simd.hpp>`.
 template<class T>
-concept evaluation_number = std::floating_point<T>
-                            || (!std::integral<T> && !std::same_as<T, Expr> && std::copyable<T>
-                                && std::convertible_to<float, T> && requires(float value) { T{ value }; }// not narrowing
-                                && requires(const T &lhs, const T &rhs) {
-                                     { -lhs } -> std::convertible_to<T>;
-                                     { lhs + rhs } -> std::convertible_to<T>;
-                                     { lhs - rhs } -> std::convertible_to<T>;
-                                     { lhs * rhs } -> std::convertible_to<T>;
-                                     { lhs / rhs } -> std::convertible_to<T>;
-                                   });
+concept evaluation_number =
+  std::floating_point<T>
+  || (!std::integral<T> && !expression_like<T> && !std::is_aggregate_v<T> && !detail::resizable<T> && std::copyable<T>
+      && detail::holds<T, float> && requires(const T &lhs, const T &rhs) {
+           { -lhs } -> std::convertible_to<T>;
+           { lhs + rhs } -> std::convertible_to<T>;
+           { lhs - rhs } -> std::convertible_to<T>;
+           { lhs * rhs } -> std::convertible_to<T>;
+           { lhs / rhs } -> std::convertible_to<T>;
+         });
 
 /// @brief Parts of the library that are not for users.
 namespace detail {
 
-  /// @brief The common type of the arguments of a call, or `double` if all are integers.
+  /// @brief The first type that is not an integer, or `double` if there is none.
+  ///
+  /// @code
+  /// static_assert(std::same_as<FirstNonInteger<int, float, long>::type, float>);
+  /// @endcode
+  template<class... Args> struct FirstNonInteger : std::type_identity<double>
+  {
+  };
+
+  /// @brief The same for at least one type.
+  ///
+  /// @code
+  /// static_assert(std::same_as<FirstNonInteger<int, long>::type, double>);
+  /// @endcode
+  template<class First, class... Rest>
+  struct FirstNonInteger<First, Rest...>
+    : std::conditional_t<std::integral<First>, FirstNonInteger<Rest...>, std::type_identity<First>>
+  {
+  };
+
+  /// @brief The common type of the arguments of a call that are not integers, or `double` if all are.
+  ///
+  /// The integers are left out, because `std::common_type_t` has no answer for
+  /// some of them: a SIMD type of `double` has one with `int`, but not with `long`.
   template<class... Args>
   using EvaluationType =
-    std::conditional_t<std::integral<std::common_type_t<Args...>>, double, std::common_type_t<Args...>>;
+    std::common_type_t<std::conditional_t<std::integral<Args>, typename FirstNonInteger<Args...>::type, Args>...>;
+
+  /// @brief The floating-point type through which constants and integers are converted to the number type `T`.
+  template<evaluation_number T>
+  using ConstantType =
+    std::conditional_t<holds<T, long double>, long double, std::conditional_t<holds<T, double>, double, float>>;
 
   /// @brief A number that converts to `T`: an integer, or a type that `T` holds without losing precision.
   template<class Arg, class T>
   concept converts_to_number =
     integer_number<Arg>
-    || (evaluation_number<Arg> && std::convertible_to<Arg, T>
-        && (!std::floating_point<Arg> || requires(Arg value) { T{ value }; }));// braces reject narrowing
+    || (evaluation_number<Arg> && std::convertible_to<Arg, T> && (!std::floating_point<Arg> || holds<T, Arg>));
 
   /// @brief Numbers that share a type to compute in.
   template<class... Args>
@@ -138,7 +194,8 @@ namespace detail {
 /// @endcode
 ///
 /// @tparam Lambda The type of the lambda, which has no captures.
-template<class Lambda> class Function
+/// @tparam Settings The options that its calls with numbers use.
+template<class Lambda, Options Settings = Options{}> class Function
 {
   static_assert(detail::captureless<Lambda>,
     "fluxion::function: the lambda must not capture anything. Pass values that are known at run time as arguments, and "
@@ -154,6 +211,8 @@ template<class Lambda> class Function
     "fluxion::function: every parameter of the lambda must be an Expr. The number type is chosen by the call.");
   static_assert(!detail::fixed_parameters<Lambda> || detail::returns_formula<Lambda>,
     "fluxion::function: the lambda must return an Expr or a number, which is an integer, a float or a double.");
+  static_assert(detail::valid_costs(Settings.costs),
+    "fluxion::function: every cost in the options must be finite and 0 or greater.");
 
 public:
   /// @brief Stores the lambda without calling it.
@@ -164,15 +223,25 @@ public:
   ///
   /// All arguments are converted to one type first, and the whole formula,
   /// with its constants, is computed in it: their common type, as in C++
-  /// arithmetic. An integer adapts to the others, so `f(2, 0.5F)` computes in
-  /// `float`; `float` and `double` together compute in `double`; only integers
-  /// compute in `double`. A mix that would lose precision, such as
-  /// `std::complex<float>` with `double`, does not compile.
+  /// arithmetic. `float` and `double` together compute in `double`. A mix that
+  /// would lose precision, such as `std::complex<float>` with `double`, does not
+  /// compile.
+  ///
+  /// An integer of any type adapts to the others and does not change the type:
+  /// `f(2, 0.5F)` computes in `float`. It is rounded if it has more digits than
+  /// that type. Only integers compute in `double`.
+  ///
+  /// A number type that is made from a `double` only explicitly does not mix
+  /// with one: write `f(x, T{ 0.5 })`.
   ///
   /// The formula is built and simplified while compiling, so a mistake in it is
   /// a compile error. At run time only its arithmetic is left: nothing is
   /// allocated, and the arguments are not checked. Values outside the domain of
   /// the formula give infinity or NaN, as in `<cmath>`.
+  ///
+  /// The call does not compile if it needs more scratch memory than the options
+  /// allow, or if the number type lacks a function that the formula needs (see
+  /// `MathOverrides`).
   ///
   /// The result can be a constant expression if the formula uses only
   /// `+ - * /`; whether the functions of `<cmath>` can be depends on the compiler.
@@ -193,6 +262,9 @@ public:
   /// arguments, also when it contains a derivative and when an argument is a
   /// number, another formula or repeated: if `f` returns `diff(x * y, x)`,
   /// then `f(z, z)` is `z`.
+  ///
+  /// Only the formula is inserted, not the options of this function: the ones
+  /// of the function that is called with numbers apply to all of its formula.
   ///
   /// With numbers only, the call evaluates instead. `f(Expr{ 2 })` is a constant
   /// expression, with the lifetime and the size limit that `Expr` describes. If
@@ -235,15 +307,21 @@ private:
 ///
 /// Default arguments are ignored: a call passes every argument.
 ///
+/// `function<options>(lambda)` changes how the function is computed; `Options`
+/// lists what can be changed. The options are part of the type of the function,
+/// because they are used while compiling.
+///
 /// @code
 /// constexpr auto volume = function([](Expr radius, Expr height) { return 3.14159 * radius * radius * height; });
 /// const double liters = volume(1.0, 2.0);  // 6.28318
 /// @endcode
 ///
+/// @tparam Settings The options, a constant.
 /// @param lambda The lambda that returns the formula.
 /// @return The function, which is called with one argument for each parameter of the lambda.
-template<class Lambda> [[nodiscard]] constexpr Function<Lambda> function(Lambda lambda)
-{ return Function<Lambda>{ std::move(lambda) }; }
+template<Options Settings = Options{}, class Lambda>
+[[nodiscard]] constexpr Function<Lambda, Settings> function(Lambda lambda)
+{ return Function<Lambda, Settings>{ std::move(lambda) }; }
 
 }// namespace fluxion
 

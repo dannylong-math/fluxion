@@ -2,6 +2,7 @@
 
 #include <fluxion/expr.hpp>
 #include <fluxion/function.hpp>
+#include <fluxion/options.hpp>
 #include <fluxion/print.hpp>
 
 #include <string_view>
@@ -14,6 +15,8 @@ using fluxion::Expr;
 
 constexpr auto product = fluxion::function([](Expr lhs, Expr rhs) { return lhs * rhs; });
 using Product = decltype(product);
+constexpr fluxion::Options small_options{ .scratch_limit = 1024 };
+using SmallProduct = decltype(fluxion::function<small_options>([](Expr x) { return x * x; }));
 
 template<class... Args>
 concept printable = requires(const Args &...args) { fluxion::to_string(args...); };
@@ -30,6 +33,11 @@ const suite<"print_constexpr"> print_constexpr_suite = [] {
     STATIC_EXPECT(!printable<Product, const char *>);
     STATIC_EXPECT(!printable<Product, const char *, const char *, const char *>);
     STATIC_EXPECT(!printable<Product, int, int>);
+  };
+
+  tag("fn:fluxion::to_string") / "a function with options prints too"_test = [] {
+    STATIC_EXPECT(printable<SmallProduct>);
+    STATIC_EXPECT(printable<SmallProduct, const char *>);
   };
 
   tag("fn:fluxion::to_string") / "an expression takes no names"_test = [] {

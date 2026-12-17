@@ -52,3 +52,24 @@ fluxion_add_example(
   LIBRARIES
   fluxion::fluxion
   STUBBED)
+fluxion_add_example(
+  number_type_example
+  SOURCES
+  number_type_example.cpp
+  LIBRARIES
+  fluxion::fluxion
+  STUBBED)
+fluxion_add_example(
+  options_example
+  SOURCES
+  options_example.cpp
+  LIBRARIES
+  fluxion::fluxion
+  STUBBED)
+fluxion_add_example(
+  simd_example
+  SOURCES
+  simd_example.cpp
+  LIBRARIES
+  fluxion::fluxion
+  STUBBED)

@@ -18,12 +18,106 @@
 /// The functions throw `expression_error` for the mistakes listed for `Expr`,
 /// such as a number outside the domain. They do not check a constant that is
 /// itself a formula, such as `1 - exp(Expr{ 2 })`.
+///
+/// When a function is called with numbers, `MathOverrides` decides which
+/// function of the number type computes each of them.
 
 #include <fluxion/expr.hpp>
 
 #include <cstdlib>
 
 namespace fluxion {
+
+/// @brief The sine and the cosine of one angle, as a combined `sincos` function returns them.
+///
+/// @code
+/// const SinCos<double> result{ .sin = 0.0, .cos = 1.0 };  // of the angle 0
+/// @endcode
+///
+/// @tparam T The number type.
+template<class T> struct SinCos
+{
+  T sin;///< the sine
+  T cos;///< the cosine
+};
+
+/// @brief Replaces math functions of a number type, for example with those of a vector math library.
+///
+/// Where a formula needs `exp` of a number of type `T`, the call uses the
+/// first of these that exists:
+/// 1. `MathOverrides<T>::exp(x)`, if you specialize this template.
+/// 2. `std::exp(x)`, if `T` is `float`, `double` or `long double`.
+/// 3. `exp(x)`, found by argument-dependent lookup: a function in the namespace
+///    of `T`. `std::complex` and `std::experimental::simd` bring theirs.
+///
+/// If there is none, the call does not compile. Fluxion never converts `x` to
+/// `double` to use `<cmath>`, because that could lose a part of it.
+///
+/// **For a number type of your own**, write the functions in its namespace; you
+/// do not need this template. **For any other type**, specialize it, with the
+/// functions that you want to replace as static members. All others are found
+/// as before. Fluxion itself never specializes it.
+///
+/// @code
+/// using Lanes = std::experimental::native_simd<double>;
+/// template<> struct fluxion::MathOverrides<Lanes>
+/// {
+///   static Lanes exp(const Lanes &x) { return vector_library::exp(x); }
+/// };
+/// @endcode
+///
+/// The specialization has to be declared before the first call with that type,
+/// and be the same in every source file of the program. The compiler does not
+/// notice if it is missing in one of them, so keep it in the header that
+/// declares the number type.
+///
+/// **The functions** are `sqrt`, `exp`, `log`, `sin`, `cos`, `tan`, `asin`, `acos`,
+/// `atan`, `sinh`, `cosh` and `tanh` of one argument, `pow(base, exponent)`, and:
+/// - `sincos(x)`, which is optional. It computes the sine and the cosine of one
+///   angle together, and returns a `SinCos<T>` or another type with the members
+///   `sin` and `cos`. Without it, `sin` and `cos` are called one by one.
+/// - `select(condition, a, b)`, which returns `a` where the condition holds and
+///   `b` elsewhere. The condition is what a comparison of two `T` returns. Both
+///   values are already computed. Without it, `condition ? a : b` is used, so
+///   only a type whose comparisons do not give a `bool`, such as a SIMD type,
+///   needs it. `<fluxion/simd.hpp>` has it for `std::experimental::simd`.
+///
+/// Each takes constant values of type `T` and returns a type that converts to
+/// `T`. A member of `MathOverrides` with one of these names that cannot be called
+/// like this does not compile, instead of being ignored. The functions must
+/// have no side effects, because Fluxion decides how often they are called. A
+/// call can be a constant expression only if they are `constexpr`.
+///
+/// **What a number type needs** follows from the formula. One with only `+ - * /`
+/// and integer powers needs no function at all. `xlogx` uses `log`, `==` and
+/// `select`. A type with one of `sqrt`, `pow`, `exp` and `log` should have all
+/// four, because Fluxion may compute one with the others, as in
+/// `exp(n * log(x))` for `x^n`. A derivative can need more functions than its
+/// formula, such as `cos` for `sin`.
+///
+/// @tparam T The number type, exactly as a call computes in it.
+template<class T> struct MathOverrides
+{
+};
+
+/// @brief Parts of the library that are not for users.
+namespace detail {
+
+  /// @brief The math functions that an optional header of Fluxion adds for a number type.
+  ///
+  /// They are used if `MathOverrides` has none, and before any other. They are
+  /// separate from it so that a user can replace one function and keep these.
+  ///
+  /// @code
+  /// template<class T, class Abi> struct BuiltinMath<std::experimental::simd<T, Abi>>;  // in simd.hpp
+  /// @endcode
+  ///
+  /// @tparam T The number type.
+  template<class T> struct BuiltinMath
+  {
+  };
+
+}// namespace detail
 
 /// @brief Square root.
 ///

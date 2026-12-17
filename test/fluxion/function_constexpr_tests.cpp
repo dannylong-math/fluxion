@@ -3,11 +3,13 @@
 #include <fluxion/expr.hpp>
 #include <fluxion/function.hpp>
 #include <fluxion/number.hpp>
+#include <fluxion/options.hpp>
 
 #include <complex>
 #include <concepts>
 #include <string_view>
 #include <type_traits>
+#include <valarray>
 
 #include "../static_expect.hpp"
 
@@ -42,6 +44,50 @@ constexpr auto returns_text = [](Expr) { return std::string_view{ "no formula" }
 constexpr auto returns_nothing = [](Expr) {};
 
 using WithDefault = decltype(fluxion::function(with_default));
+
+// A number type of an application, which does not convert from other numbers
+template<std::floating_point Held> class Wrapped
+{
+public:
+  explicit constexpr Wrapped(Held value) : value_{ value } {}
+
+  friend constexpr Wrapped operator-(const Wrapped &x) { return Wrapped{ -x.value_ }; }
+  friend constexpr Wrapped operator+(const Wrapped &lhs, const Wrapped &rhs)
+  { return Wrapped{ lhs.value_ + rhs.value_ }; }
+  friend constexpr Wrapped operator-(const Wrapped &lhs, const Wrapped &rhs)
+  { return Wrapped{ lhs.value_ - rhs.value_ }; }
+  friend constexpr Wrapped operator*(const Wrapped &lhs, const Wrapped &rhs)
+  { return Wrapped{ lhs.value_ * rhs.value_ }; }
+  friend constexpr Wrapped operator/(const Wrapped &lhs, const Wrapped &rhs)
+  { return Wrapped{ lhs.value_ / rhs.value_ }; }
+
+private:
+  Held value_;
+};
+
+// Has all operators, but a constant would set only its first member
+struct Pair
+{
+  double first = 0.0;
+  double second = 0.0;
+
+  friend constexpr Pair operator-(const Pair &x) { return { .first = -x.first, .second = -x.second }; }
+  friend constexpr Pair operator+(const Pair &lhs, const Pair &rhs)
+  { return { .first = lhs.first + rhs.first, .second = lhs.second + rhs.second }; }
+  friend constexpr Pair operator-(const Pair &lhs, const Pair &rhs)
+  { return { .first = lhs.first - rhs.first, .second = lhs.second - rhs.second }; }
+  friend constexpr Pair operator*(const Pair &lhs, const Pair &rhs)
+  { return { .first = lhs.first * rhs.first, .second = lhs.second * rhs.second }; }
+  friend constexpr Pair operator/(const Pair &lhs, const Pair &rhs)
+  { return { .first = lhs.first / rhs.first, .second = lhs.second / rhs.second }; }
+};
+
+template<class T, class Constant>
+constexpr bool converts_constants_from = std::same_as<fluxion::detail::ConstantType<T>, Constant>;
+
+constexpr fluxion::Options small_options{ .scratch_limit = 1024 };
+constexpr auto small_product = fluxion::function<small_options>([](Expr lhs, Expr rhs) { return lhs * rhs; });
+using SmallProduct = decltype(small_product);
 }// namespace function_tests
 
 namespace {
@@ -104,6 +150,46 @@ const suite<"function_constexpr_numbers"> function_numbers_suite = [] {
     STATIC_EXPECT(!fluxion::evaluation_number<std::complex<int>>);
     STATIC_EXPECT(rejects<Product, std::complex<int>, std::complex<int>>);
     STATIC_EXPECT(rejects<Product, std::complex<int>, int>);
+  };
+};
+
+const suite<"function_constexpr_custom_numbers"> function_custom_numbers_suite = [] {
+  using Number64 = Wrapped<double>;
+
+  tag("fn:fluxion::Function::operator()")
+    / "a number type of an application may have an explicit constructor"_test = [] {
+    STATIC_EXPECT(gives<Number64, Product, Number64, Number64>);
+    STATIC_EXPECT(gives<Number64, Product, long, Number64>);
+    STATIC_EXPECT(rejects<Product, Number64, double>);
+  };
+
+  tag("fn:fluxion::Function::operator()") / "a type that holds several values is not a number"_test = [] {
+    STATIC_EXPECT(!fluxion::evaluation_number<Pair>);
+    STATIC_EXPECT(!fluxion::evaluation_number<std::valarray<double>>);
+  };
+
+  tag("fn:fluxion::detail::ConstantType") / "constants keep the digits that the number type holds"_test = [] {
+    STATIC_EXPECT(converts_constants_from<float, float>);
+    STATIC_EXPECT(converts_constants_from<double, double>);
+    STATIC_EXPECT(converts_constants_from<long double, long double>);
+    STATIC_EXPECT(converts_constants_from<std::complex<float>, float>);
+    STATIC_EXPECT(converts_constants_from<std::complex<double>, double>);
+    STATIC_EXPECT(converts_constants_from<Wrapped<float>, float>);
+    STATIC_EXPECT(converts_constants_from<Number64, double>);
+  };
+};
+
+const suite<"function_constexpr_options"> function_options_suite = [] {
+  tag("fn:fluxion::function") / "options are optional and part of the type"_test = [] {
+    STATIC_EXPECT(
+      std::same_as<decltype(fluxion::function<fluxion::Options{}>(valid)), decltype(fluxion::function(valid))>);
+    STATIC_EXPECT(!std::same_as<decltype(fluxion::function<small_options>(valid)), decltype(fluxion::function(valid))>);
+  };
+
+  tag("fn:fluxion::Function::operator()") / "a function with options is called like any other"_test = [] {
+    STATIC_EXPECT(std::is_empty_v<SmallProduct>);
+    STATIC_EXPECT(gives<double, SmallProduct, double, double>);
+    STATIC_EXPECT(gives<Expr, SmallProduct, Expr, double>);
   };
 };
 
