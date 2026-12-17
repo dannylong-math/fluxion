@@ -53,8 +53,10 @@ namespace detail {
 ///
 /// Fluxion can often compute a formula in several ways. It adds up these
 /// costs and picks the cheapest, where work that is needed anyway counts as
-/// free. The costs change which operations are used, and with them the last
-/// digits of a result, but not the formula.
+/// free. It considers only functions that the number type has, see
+/// `MathOverrides`. The costs change which operations are used, and with them the
+/// last digits of a result. They change neither the formula nor the functions
+/// that a number type must have for it.
 ///
 /// Only the ratios matter. The defaults are rough values for `double` on a
 /// desktop processor, in units of one addition. They may be refined, but an

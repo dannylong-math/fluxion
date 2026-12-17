@@ -89,12 +89,41 @@ template<class T> struct SinCos
 /// have no side effects, because Fluxion decides how often they are called. A
 /// call can be a constant expression only if they are `constexpr`.
 ///
-/// **What a number type needs** follows from the formula. One with only `+ - * /`
-/// and integer powers needs no function at all. `xlogx` uses `log`, `==` and
-/// `select`. A type with one of `sqrt`, `pow`, `exp` and `log` should have all
-/// four, because Fluxion may compute one with the others, as in
-/// `exp(n * log(x))` for `x^n`. A derivative can need more functions than its
-/// formula, such as `cos` for `sin`.
+/// **What a number type needs** follows from the formula as it is written:
+/// - `+ - * /` and `pow` with an exact integer as exponent need no function.
+/// - `sqrt`, and `pow` with an exact fraction as exponent whose denominator is a
+///   power of two, such as `Expr{ 3 } / 2`, need `sqrt`, or `pow` if there is no
+///   `sqrt`. Fluxion does not distinguish `sqrt(x)` from `x^(1/2)`, and computes
+///   `x^(1/4)` as `sqrt(sqrt(x))` if there is no `pow`.
+/// - `pow` with any other exponent, also with a `double` such as 2.0, needs `pow`.
+/// - `xlogx` needs `log`, the comparison `==` and, if that does not give a `bool`,
+///   `select`.
+/// - Every other function needs the one with its name. `sincos` does not stand in
+///   for `sin` or `cos`.
+///
+/// A derivative needs at most the functions of its formula and these:
+/// - `cos` for `sin`, `sin` for `cos`, `cosh` for `sinh` and `sinh` for `cosh`
+/// - `sqrt`, or `pow` if there is no `sqrt`, for `asin` and `acos`
+/// - `log` for a power whose exponent depends on the variable
+/// - nothing more for `sqrt`, `exp`, `log`, `xlogx`, `tan`, `atan`, `tanh` and other powers
+///
+/// The same holds for a derivative of a derivative. Simplifying a formula can
+/// only remove functions from these lists, as in `log(exp(x))`, and never adds one.
+///
+/// **More functions allow faster code.** Fluxion computes a formula with other
+/// functions than these only if the number type has them: `exp(n * log(x))`
+/// replaces `x^n` only if there are both `exp` and `log`. So the costs in
+/// `Options` change how fast a formula is, and never which functions it needs.
+///
+/// **A replacement is not bypassed.** Where a formula needs a function that
+/// `MathOverrides<T>` has, Fluxion computes that part with other functions only if
+/// `MathOverrides<T>` has those too. Arithmetic is always allowed, as in
+/// `sqrt(x) * sqrt(x)`, which is `x`. So if `MathOverrides<T>` has
+/// - `sin` or `cos` but no `sincos`, then a `sincos` found elsewhere is not used
+/// - `pow` but not both `exp` and `log`, then `x^n` is not computed with those two
+///
+/// The powers that need `sqrt` count as `sqrt` here. So replace `sqrt` to change
+/// how they are computed; a replaced `pow` is used for them only if `T` has no `sqrt`.
 ///
 /// @tparam T The number type, exactly as a call computes in it.
 template<class T> struct MathOverrides
@@ -108,6 +137,8 @@ namespace detail {
   ///
   /// They are used if `MathOverrides` has none, and before any other. They are
   /// separate from it so that a user can replace one function and keep these.
+  /// They are not replacements, so a `sincos` here is not used if `MathOverrides`
+  /// has only `sin` or `cos`.
   ///
   /// @code
   /// template<class T, class Abi> struct BuiltinMath<std::experimental::simd<T, Abi>>;  // in simd.hpp

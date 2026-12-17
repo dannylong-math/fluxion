@@ -21,6 +21,7 @@
 #endif
 
 #include "../static_expect.hpp"
+#include "any_order.hpp"
 
 // These tests check which calls compile and the type they return, without
 // making one.
@@ -38,6 +39,7 @@ constexpr bool gives = std::same_as<std::invoke_result_t<const Function &, Args.
 
 using Product = decltype(product);
 using Constant = decltype(constant);
+using Sum = decltype(fluxion::function([](Expr x, Expr y, Expr z) { return x + y + z; }));
 
 // Lambdas, for the rules that function() checks
 constexpr auto valid = [](Expr x, const Expr &y) { return x * y; };
@@ -134,7 +136,7 @@ const suite<"function_constexpr_types"> function_types_suite = [] {
     STATIC_EXPECT(std::is_trivially_copyable_v<Product>);
   };
 
-  tag("fn:fluxion::Function::operator()") / "numbers are computed in their common type"_test = [] {
+  tag("fn:fluxion::Function::operator()") / "numbers are computed in the type that holds them all"_test = [] {
     STATIC_EXPECT(gives<double, Product, double, double>);
     STATIC_EXPECT(gives<double, Product, float, double>);
     STATIC_EXPECT(gives<long double, Product, long double, double>);
@@ -150,6 +152,15 @@ const suite<"function_constexpr_types"> function_types_suite = [] {
   tag("fn:fluxion::Function::operator()") / "a mix that loses precision is rejected"_test = [] {
     STATIC_EXPECT(rejects<Product, std::complex<float>, double>);
     STATIC_EXPECT(gives<std::complex<float>, Product, std::complex<float>, float>);
+  };
+};
+
+const suite<"function_constexpr_order"> function_order_suite = [] {
+  tag("fn:fluxion::Function::operator()") / "the order of the arguments does not matter"_test = [] {
+    STATIC_EXPECT(gives_in_any_order<long double, Sum, float, double, long double>);
+    STATIC_EXPECT(gives_in_any_order<std::complex<double>, Sum, std::complex<double>, std::complex<float>, double>);
+    STATIC_EXPECT(gives_in_any_order<std::complex<double>, Sum, std::complex<double>, float, long>);
+    STATIC_EXPECT(rejects_in_any_order<Sum, std::complex<float>, float, double>);
   };
 };
 
@@ -213,6 +224,13 @@ const suite<"function_constexpr_custom_numbers"> function_custom_numbers_suite =
   };
 };
 
+const suite<"function_constexpr_fractions"> function_fractions_suite = [] {
+  tag("fn:fluxion::detail::ConstantType") / "a class without a value_type divides fractions itself"_test = [] {
+    STATIC_EXPECT(fluxion::detail::names_value_type<std::complex<double>>);
+    STATIC_EXPECT(!fluxion::detail::names_value_type<Wrapped<double>>);
+  };
+};
+
 const suite<"function_constexpr_integer_classes"> function_integer_classes_suite = [] {
   tag("fn:fluxion::Function::operator()") / "an integer class is not a number to compute in"_test = [] {
     STATIC_EXPECT(fluxion::detail::holds<BigInteger, float>);
@@ -240,6 +258,12 @@ const suite<"function_constexpr_extended_floats"> function_extended_floats_suite
     STATIC_EXPECT(gives<double, Product, std::float16_t, double>);
     STATIC_EXPECT(rejects<Product, std::float16_t, std::bfloat16_t>);
   };
+
+  tag("fn:fluxion::Function::operator()") / "extended types mix in any order"_test = [] {
+    STATIC_EXPECT(gives_in_any_order<double, Sum, std::float16_t, std::bfloat16_t, double>);
+    STATIC_EXPECT(gives_in_any_order<std::float64_t, Sum, double, std::float64_t, std::float32_t>);
+    STATIC_EXPECT(rejects_in_any_order<Sum, std::float16_t, std::bfloat16_t, int>);
+  };
 };
 
 const suite<"function_constexpr_extended_complex"> function_extended_complex_suite = [] {
@@ -249,6 +273,12 @@ const suite<"function_constexpr_extended_complex"> function_extended_complex_sui
     STATIC_EXPECT(rejects<Product, std::complex<float>, std::float64_t>);
     STATIC_EXPECT(rejects<Product, std::complex<double>, std::float128_t>);
     STATIC_EXPECT(rejects<Product, std::complex<std::float16_t>, float>);
+  };
+
+  tag("fn:fluxion::Function::operator()") / "two classes that convert to each other are rejected"_test = [] {
+    STATIC_EXPECT(std::convertible_to<std::complex<double>, std::complex<std::float64_t>>);
+    STATIC_EXPECT(std::convertible_to<std::complex<std::float64_t>, std::complex<double>>);
+    STATIC_EXPECT(rejects_in_any_order<Sum, std::complex<double>, std::complex<std::float64_t>, int>);
   };
 
   tag("fn:fluxion::detail::ConstantType") / "constants keep the digits of an extended type"_test = [] {

@@ -28,6 +28,13 @@ namespace detail {
   template<class T>
   concept resizable = requires(T &value, std::size_t size) { value.resize(size); };
 
+  /// @brief A type made of floating-point values that names their type, such as `std::complex` or a SIMD type.
+  ///
+  /// Any other class may hold more digits than a floating-point type, so it has
+  /// to divide exact fractions itself, see "Constants" at `evaluation_number`.
+  template<class T>
+  concept names_value_type = std::floating_point<typename T::value_type> && holds<T, typename T::value_type>;
+
   /// @brief Finds the floating-point type from which constants of the number type `T` are made.
   ///
   /// This is the widest of `long double`, `double` and `float` that `T` holds. If
@@ -52,7 +59,7 @@ namespace detail {
   {
   };
 
-  /// @brief A type made of floating-point values, such as `std::complex` or a SIMD type, names theirs.
+  /// @brief A type made of floating-point values makes its constants from theirs.
   ///
   /// Trying `T{ value }` is not enough for them: in GCC's library,
   /// `std::complex<std::float64_t>` also accepts a `long double`, and rounds it.
@@ -60,9 +67,7 @@ namespace detail {
   /// @code
   /// static_assert(std::same_as<ConstantSource<std::complex<double>>::type, double>);
   /// @endcode
-  template<class T>
-    requires std::floating_point<typename T::value_type> && holds<T, typename T::value_type>
-  struct ConstantSource<T> : std::type_identity<typename T::value_type>
+  template<names_value_type T> struct ConstantSource<T> : std::type_identity<typename T::value_type>
   {
   };
 
@@ -99,6 +104,25 @@ namespace detail {
 /// 3. The widest of `long double`, `double` and `float`. So a constructor that
 ///    takes a `double` gets all digits of a `double`.
 ///
+/// **Exact integers and fractions** are rounded to that type in the cases 1 and 2.
+/// In case 3, `T` may have more digits than any `value`, as a multiprecision
+/// number does, so they are computed in `T`:
+/// - 1/3 is `T{ 1 } / T{ 3 }`, with values of the type above.
+/// - An integer that `value` cannot hold exactly is put together from parts that
+///   it can, such as `T{ high } * T{ 4294967296.0 } + T{ low }` for a `double`.
+///   This also applies to an integer argument of a call.
+///
+/// If the constructor and the operators are `constexpr`, the compiler computes
+/// the constants. Otherwise each one is computed once per call, however often
+/// the formula uses it. If the division of your type is slow and it has no more
+/// digits than a floating-point type, as in a class around a SIMD type, name
+/// that type as `value_type`: then no constant needs a division.
+///
+/// Two limits remain. A number written as a `double`, or computed with one, has only
+/// the digits of a `double`: write `Expr{ 1 } / 10` instead of 0.1. And a class with a
+/// floating-point `value_type` gets only the digits of that type, so do not name
+/// one that is narrower than the class.
+///
 /// **Other functions and operators** are needed only by formulas that use
 /// them. `MathOverrides` describes how a type supplies `exp`, `log` and others.
 /// Conditions need the comparison operators.
@@ -122,52 +146,82 @@ concept evaluation_number =
 /// @brief Parts of the library that are not for users.
 namespace detail {
 
-  /// @brief The first type that is not an integer, or `double` if there is none.
-  ///
-  /// @code
-  /// static_assert(std::same_as<FirstNonInteger<int, float, long>::type, float>);
-  /// @endcode
-  template<class... Args> struct FirstNonInteger : std::type_identity<double>
-  {
-  };
-
-  /// @brief The same for at least one type.
-  ///
-  /// @code
-  /// static_assert(std::same_as<FirstNonInteger<int, long>::type, double>);
-  /// @endcode
-  template<class First, class... Rest>
-  struct FirstNonInteger<First, Rest...>
-    : std::conditional_t<std::integral<First>, FirstNonInteger<Rest...>, std::type_identity<First>>
-  {
-  };
-
-  /// @brief The common type of the arguments of a call that are not integers, or `double` if all are.
-  ///
-  /// The integers are left out, because `std::common_type_t` has no answer for
-  /// some of them: a SIMD type of `double` has one with `int`, but not with `long`.
-  template<class... Args>
-  using EvaluationType =
-    std::common_type_t<std::conditional_t<std::integral<Args>, typename FirstNonInteger<Args...>::type, Args>...>;
-
   /// @brief The floating-point type through which constants and integers are converted to the number type `T`.
   template<evaluation_number T> using ConstantType = ConstantSource<T>::type;
 
-  /// @brief A floating-point type whose values `T` holds without losing precision.
+  /// @brief A floating-point type whose values the floating-point type `T` holds. Of two types with the
+  /// same values, only the extended one of `<stdfloat>` holds the other.
   template<class Arg, class T>
-  concept converts_exactly = holds<T, Arg> && holds<ConstantType<T>, Arg>;
+  concept widens_to =
+    std::floating_point<Arg> && std::floating_point<T> && std::is_same_v<std::common_type_t<Arg, T>, T>;
+
+  /// @brief A floating-point type whose values the class `T` holds and converts from implicitly.
+  ///
+  /// The value is converted to `ConstantType<T>` first, if `T` converts from that
+  /// implicitly, and directly otherwise. The order of the checks matters: merely
+  /// asking whether a `std::experimental::simd` converts from an extended type of
+  /// `<stdfloat>` is an error inside GCC's library.
+  template<class Arg, class T>
+  concept converts_exactly =
+    std::floating_point<Arg> && !std::floating_point<T> && holds<ConstantType<T>, Arg>
+    && (std::convertible_to<ConstantType<T>, T> || (std::convertible_to<Arg, T> && holds<T, Arg>));
+
+  /// @brief A class, such as `std::complex<float>`, that converts to the number type `T` implicitly.
+  ///
+  /// A conversion to a floating-point type must not lose digits. One to another
+  /// class is trusted.
+  template<class Arg, class T>
+  concept converts_from_class = evaluation_number<Arg> && !std::floating_point<Arg> && std::convertible_to<Arg, T>
+                                && (!std::floating_point<T> || holds<T, ConstantType<Arg>>);
 
   /// @brief A number that converts to `T`: an integer, or a type that `T` holds without losing precision.
   template<class Arg, class T>
-  concept converts_to_number = integer_number<Arg>
-                               || (evaluation_number<Arg> && std::convertible_to<Arg, T>
-                                   && (!std::floating_point<Arg> || converts_exactly<Arg, T>));
+  concept converts_to_number = integer_number<Arg> || std::same_as<Arg, T> || widens_to<Arg, T>
+                               || converts_exactly<Arg, T> || converts_from_class<Arg, T>;
+
+  /// @brief A number type that all arguments of a call convert to.
+  template<class T, class... Args>
+  concept holds_arguments = evaluation_number<T> && (converts_to_number<Args, T> && ...);
+
+  /// @brief The only type in a list, which may be repeated; `void` if there is none or more than one.
+  ///
+  /// @code
+  /// static_assert(std::same_as<OnlyType<void, void, float, float>::type, float>);
+  /// static_assert(std::same_as<OnlyType<void, float, double>::type, void>);
+  /// @endcode
+  ///
+  /// @tparam Found The type found so far, or `void`. Start with `void`.
+  /// @tparam Types The rest of the list, in which `void` does not count.
+  template<class Found, class... Types> struct OnlyType : std::type_identity<Found>
+  {
+  };
+
+  /// @brief The same for a list that is not empty.
+  ///
+  /// @code
+  /// static_assert(std::same_as<OnlyType<float, void>::type, float>);
+  /// @endcode
+  template<class Found, class First, class... Rest>
+  struct OnlyType<Found, First, Rest...>
+    : std::conditional_t<std::is_void_v<First> || std::same_as<First, Found>,
+        OnlyType<Found, Rest...>,
+        std::conditional_t<std::is_void_v<Found>, OnlyType<First, Rest...>, std::type_identity<void>>>
+  {
+  };
+
+  /// @brief The type that a call computes in: the one of its arguments that all others convert to.
+  ///
+  /// It is `double` if all arguments are integers, and `void` if there is no such
+  /// type or more than one. The order of the arguments does not matter, unlike
+  /// for `std::common_type_t`, which combines them from left to right.
+  template<class... Args>
+  using EvaluationType = std::conditional_t<(integer_number<Args> && ...),
+    double,
+    typename OnlyType<void, std::conditional_t<holds_arguments<Args, Args...>, Args, void>...>::type>;
 
   /// @brief Numbers that share a type to compute in.
   template<class... Args>
-  concept numeric_arguments = requires {
-    typename EvaluationType<Args...>;
-  } && evaluation_number<EvaluationType<Args...>> && (converts_to_number<Args, EvaluationType<Args...>> && ...);
+  concept numeric_arguments = !std::is_void_v<EvaluationType<Args...>>;
 
   /// @brief A type that a parameter of a lambda may have.
   template<class T>
@@ -274,15 +328,17 @@ public:
   /// @brief Evaluates the formula for numbers.
   ///
   /// All arguments are converted to one type first, and the whole formula,
-  /// with its constants, is computed in it: their common type, as in C++
-  /// arithmetic. `float` and `double` together compute in `double`. A mix that
-  /// would lose precision, such as `std::complex<float>` with `double`, does not
-  /// compile.
+  /// with its constants, is computed in it: the type of the argument that all
+  /// others convert to implicitly and without losing precision. The order of the
+  /// arguments does not matter. `float` and `double` together compute in `double`.
+  /// If no argument has such a type, as for `std::complex<float>` with `double`, or
+  /// if two classes convert to each other, the call does not compile.
   ///
   /// The extended floating-point types follow the same rule. Of two types with
   /// the same values, the extended one is used: `std::float64_t` with `double`
   /// computes in `std::float64_t`. `std::float16_t` with `std::bfloat16_t` does not
-  /// compile, because neither holds all values of the other.
+  /// compile, because neither holds all values of the other; with a `double` as
+  /// a third argument, they compute in `double`.
   ///
   /// An integer of any type adapts to the others and does not change the type:
   /// `f(2, 0.5F)` computes in `float`. It is rounded if it has more digits than
@@ -298,8 +354,8 @@ public:
   /// the formula give infinity or NaN, as in `<cmath>`.
   ///
   /// The call does not compile if it needs more scratch memory than the options
-  /// allow, or if the number type lacks a function that the formula needs (see
-  /// `MathOverrides`).
+  /// allow, or if the number type lacks a function that the formula needs.
+  /// `MathOverrides` lists which ones those are; the options do not change them.
   ///
   /// The result can be a constant expression if the formula uses only
   /// `+ - * /`; whether the functions of `<cmath>` can be depends on the compiler.

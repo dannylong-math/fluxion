@@ -46,7 +46,8 @@ private:
   double rate_;
 };
 
-// The math functions that the formula below uses. Fluxion finds them by the type of their argument.
+// The formula below uses these math functions, so the type needs no others, such
+// as log or pow. Fluxion finds them by the type of their argument.
 Changing exp(const Changing &x)
 {
   const double result = std::exp(x.value());
