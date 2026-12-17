@@ -5,6 +5,7 @@
 /// @brief Turns a formula, written as a lambda, into a function that evaluates it.
 
 #include <fluxion/expr.hpp>
+#include <fluxion/indexed.hpp>
 #include <fluxion/number.hpp>
 #include <fluxion/options.hpp>
 
@@ -223,9 +224,118 @@ namespace detail {
   template<class... Args>
   concept numeric_arguments = !std::is_void_v<EvaluationType<Args...>>;
 
-  /// @brief A type that a parameter of a lambda may have.
+  /// @brief Whether a parameter takes an argument when a function is called with symbols.
+  ///
+  /// @code
+  /// static_assert(Accepts<Vec<3>, Table<3>>::value);
+  /// static_assert(!Accepts<Vec<3>, Expr>::value);
+  /// @endcode
+  template<class Parameter, class Arg> struct Accepts : std::false_type
+  {
+  };
+
+  /// @brief An `Expr` takes an expression or a number.
+  ///
+  /// @code
+  /// static_assert(Accepts<Expr, int>::value);
+  /// @endcode
+  template<expression_like Arg> struct Accepts<Expr, Arg> : std::true_type
+  {
+  };
+
+  /// @brief A `Vec` takes a `Vec` of the same size.
+  ///
+  /// @code
+  /// static_assert(Accepts<Vec<3>, Vec<3>>::value);
+  /// @endcode
+  template<std::size_t Size> struct Accepts<Vec<Size>, Vec<Size>> : std::true_type
+  {
+  };
+
+  /// @brief A `Vec` takes a `Table` of the same size.
+  ///
+  /// @code
+  /// static_assert(Accepts<Vec<3>, Table<3>>::value);
+  /// @endcode
+  template<std::size_t Size> struct Accepts<Vec<Size>, Table<Size>> : std::true_type
+  {
+  };
+
+  /// @brief A `Mat` takes a `Mat` of the same size.
+  ///
+  /// @code
+  /// static_assert(Accepts<Mat<2, 3>, Mat<2, 3>>::value);
+  /// @endcode
+  template<std::size_t Rows, std::size_t Columns>
+  struct Accepts<Mat<Rows, Columns>, Mat<Rows, Columns>> : std::true_type
+  {
+  };
+
+  /// @brief A `Mat` takes a `Table` of the same size.
+  ///
+  /// @code
+  /// static_assert(Accepts<Mat<2, 3>, Table<2, 3>>::value);
+  /// @endcode
+  template<std::size_t Rows, std::size_t Columns>
+  struct Accepts<Mat<Rows, Columns>, Table<Rows, Columns>> : std::true_type
+  {
+  };
+
+  /// @brief An expression, a vector or a matrix: what a call inserts a formula for.
   template<class T>
-  concept symbolic_parameter = std::same_as<T, Expr> || std::same_as<T, const Expr &>;
+  concept symbol = Accepts<T, T>::value;
+
+  /// @brief A type that a parameter of a lambda may have: a symbol or an `Index`, by value or as a `const` reference.
+  template<class T>
+  concept symbolic_parameter =
+    (symbol<std::remove_cvref_t<T>> || std::same_as<std::remove_cvref_t<T>, Index>)
+    && (std::same_as<T, std::remove_cvref_t<T>> || std::same_as<T, const std::remove_cvref_t<T> &>);
+
+  /// @brief The types of the arguments of a call.
+  ///
+  /// @code
+  /// static_assert(TypeList<Expr, Vec<3>>::accepts<int, Table<3>>);
+  /// @endcode
+  template<class... Parameters> struct TypeList
+  {
+    static constexpr std::size_t size = sizeof...(Parameters);///< number of arguments
+
+    /// Whether symbols and constants of the types `Args` can be the arguments.
+    template<class... Args>
+    static constexpr bool accepts = [] {
+      if constexpr (sizeof...(Args) == sizeof...(Parameters)) {
+        return (Accepts<Parameters, Args>::value && ...);
+      } else {
+        return false;
+      }
+    }();
+  };
+
+  /// @brief Finds the parameters that are arguments of a call, which are all but the indices.
+  ///
+  /// @code
+  /// static_assert(std::same_as<CallParameters<TypeList<>, const Expr &, Index>::type, TypeList<Expr>>);
+  /// @endcode
+  ///
+  /// @tparam Found The ones found so far. Start with an empty list.
+  /// @tparam Parameters The rest of the parameters.
+  template<class Found, class... Parameters> struct CallParameters : std::type_identity<Found>
+  {
+  };
+
+  /// @brief The same for a list that is not empty.
+  ///
+  /// @code
+  /// static_assert(std::same_as<CallParameters<TypeList<Expr>, Vec<3>>::type, TypeList<Expr, Vec<3>>>);
+  /// @endcode
+  template<class... Found, class First, class... Rest>
+  struct CallParameters<TypeList<Found...>, First, Rest...>
+    : CallParameters<std::conditional_t<std::same_as<std::remove_cvref_t<First>, Index>,
+                       TypeList<Found...>,
+                       TypeList<Found..., std::remove_cvref_t<First>>>,
+        Rest...>
+  {
+  };
 
   /// @brief The parameters and the result of a call operator; only defined if it is `const` or `static`.
   ///
@@ -246,9 +356,16 @@ namespace detail {
   template<class Return, class... Parameters, bool Noexcept>
   struct Signature<Return (*)(Parameters...) noexcept(Noexcept)>
   {
-    static constexpr std::size_t size = sizeof...(Parameters);///< number of parameters
-    static constexpr bool symbolic = (symbolic_parameter<Parameters> && ...);///< whether all take symbols
+    using Arguments = CallParameters<TypeList<>, Parameters...>::type;///< what a call passes
     using Result = std::remove_cvref_t<Return>;///< what the lambda returns
+    static constexpr std::size_t size = Arguments::size;///< number of arguments of a call
+    static constexpr std::size_t indices = sizeof...(Parameters) - size;///< number of parameters that are indices
+    static constexpr bool symbolic = (symbolic_parameter<Parameters> && ...);///< whether all take symbols
+    /// Whether numbers go in and one number comes out.
+    static constexpr bool scalar =
+      ((std::same_as<std::remove_cvref_t<Parameters>, Expr> || std::same_as<std::remove_cvref_t<Parameters>, Index>)
+        && ...)
+      && expression_like<Result>;
   };
 
   /// @brief The signature of any other lambda that is not `mutable`.
@@ -269,26 +386,61 @@ namespace detail {
   template<class Lambda>
   concept fixed_parameters = requires { typename Signature<decltype(&Lambda::operator())>::Result; };
 
-  /// @brief A lambda that takes `Count` arguments.
+  /// @brief The signature of a lambda with one written-out list of parameters.
+  template<class Lambda> using SignatureOf = Signature<decltype(&Lambda::operator())>;
+
+  /// @brief A lambda that takes `Count` arguments. Its indices do not count.
   template<class Lambda, std::size_t Count>
-  concept takes_arguments = fixed_parameters<Lambda> && Signature<decltype(&Lambda::operator())>::size == Count;
+  concept takes_arguments = fixed_parameters<Lambda> && SignatureOf<Lambda>::size == Count;
 
-  /// @brief A lambda whose parameters, if it has any, are all symbols.
+  /// @brief A lambda whose parameters are all indices, of which it has at least one.
   template<class Lambda>
-  concept takes_symbols = fixed_parameters<Lambda> && Signature<decltype(&Lambda::operator())>::symbolic;
+  concept takes_only_indices = takes_arguments<Lambda, 0> && SignatureOf<Lambda>::indices != 0;
 
-  /// @brief A lambda that returns an expression or a number.
+  /// @brief A lambda whose parameters, if it has any, are all symbols or indices.
+  template<class Lambda>
+  concept takes_symbols = fixed_parameters<Lambda> && SignatureOf<Lambda>::symbolic;
+
+  /// @brief A lambda that returns an expression, a number, a vector or a matrix.
   template<class Lambda>
   concept returns_formula =
-    fixed_parameters<Lambda> && expression_like<typename Signature<decltype(&Lambda::operator())>::Result>;
+    fixed_parameters<Lambda>
+    && (expression_like<typename SignatureOf<Lambda>::Result> || symbol<typename SignatureOf<Lambda>::Result>);
+
+  /// @brief A lambda that computes one number from `Count` numbers.
+  template<class Lambda, std::size_t Count>
+  concept scalar_formula = takes_arguments<Lambda, Count> && SignatureOf<Lambda>::scalar;
+
+  /// @brief Arguments that can be inserted into the formula of a lambda, at least one of them a symbol.
+  template<class Lambda, class... Args>
+  concept inserts =
+    fixed_parameters<Lambda> && (symbol<Args> || ...) && SignatureOf<Lambda>::Arguments::template accepts<Args...>;
+
+  /// @brief What a call with symbols returns: an `Expr` if the lambda returns a number, and else what the lambda
+  /// returns.
+  ///
+  /// It depends on the arguments only so that a lambda that breaks a rule gives no second message.
+  ///
+  /// @code
+  /// const auto lambda = [](Expr t, Vec<3> x) { return t * x(0); };
+  /// static_assert(std::same_as<InsertedFormula<decltype(lambda), Expr, Table<3>>::type, Expr>);
+  /// @endcode
+  template<class Lambda, class... Args>
+    requires inserts<Lambda, Args...>
+  struct InsertedFormula
+    : std::
+        conditional<expression_like<typename SignatureOf<Lambda>::Result>, Expr, typename SignatureOf<Lambda>::Result>
+  {
+  };
 
 }// namespace detail
 
 /// @brief A function made from a formula. Create it with `function()`.
 ///
 /// Called with numbers, it evaluates the formula. Called with at least one
-/// `Expr`, it inserts the formula into a larger one. A call with another
-/// number of arguments than the lambda has parameters does not compile.
+/// `Expr`, `Vec` or `Mat`, it inserts the formula into a larger one. A call has one
+/// argument for each parameter of the lambda that is not an `Index`; with another
+/// number of arguments it does not compile.
 ///
 /// It holds no data and can be copied freely. Calls may run at the same time
 /// in several threads.
@@ -308,15 +460,21 @@ template<class Lambda, Options Settings = Options{}> class Function
     "declare constants and other functions at namespace scope or as static constexpr.");
   static_assert(detail::fixed_parameters<Lambda>,
     "fluxion::function: write out the parameters of the lambda, as in [](Expr x, Expr y). It must not have parameters "
-    "of type auto or a variable number of them, and must not be mutable.");
+    "of type auto or a variable number of them, and must not be mutable. If it meets these rules, its formula does not "
+    "compile, for the reason that the compiler reports separately.");
   // The checks below are only for a lambda that passes the one above, so that each mistake gives one message
-  static_assert(!detail::takes_arguments<Lambda, 0>,
+  static_assert(!detail::takes_arguments<Lambda, 0> || detail::takes_only_indices<Lambda>,
     "fluxion::function: the lambda has no parameters, so it is a constant. Declare it as one: constexpr Expr name = "
     "...;");
+  static_assert(!detail::takes_only_indices<Lambda>,
+    "fluxion::function: every parameter of the lambda is an Index, so a call would have no arguments. Write the "
+    "formula in the function that uses it, and add the indices to the parameters there.");
   static_assert(!detail::fixed_parameters<Lambda> || detail::takes_symbols<Lambda>,
-    "fluxion::function: every parameter of the lambda must be an Expr. The number type is chosen by the call.");
+    "fluxion::function: every parameter of the lambda must be an Expr, a Vec, a Mat or an Index. The number type is "
+    "chosen by the call, and a Table is used by its name.");
   static_assert(!detail::fixed_parameters<Lambda> || detail::returns_formula<Lambda>,
-    "fluxion::function: the lambda must return an Expr or a number, which is an integer, a float or a double.");
+    "fluxion::function: the lambda must return an Expr, a Vec, a Mat or a number, which is an integer, a float or a "
+    "double.");
   static_assert(detail::valid_costs(Settings.costs),
     "fluxion::function: every cost in the options must be finite and 0 or greater.");
 
@@ -359,10 +517,10 @@ public:
   ///
   /// The result can be a constant expression if the formula uses only
   /// `+ - * /`; whether the functions of `<cmath>` can be depends on the compiler.
-  /// @param args One number for each parameter of the lambda.
+  /// @param args One number for each parameter of the lambda that is not an `Index`.
   /// @return The value, in the type it was computed in.
   template<class... Args>
-    requires detail::numeric_arguments<Args...> && detail::takes_arguments<Lambda, sizeof...(Args)>
+    requires detail::numeric_arguments<Args...> && detail::scalar_formula<Lambda, sizeof...(Args)>
   [[nodiscard]] constexpr detail::EvaluationType<Args...> operator()([[maybe_unused]] Args... args) const
   {
     static_cast<void>(lambda_);
@@ -380,17 +538,27 @@ public:
   /// Only the formula is inserted, not the options of this function: the ones
   /// of the function that is called with numbers apply to all of its formula.
   ///
+  /// For a `Vec`, the argument is a `Vec` or a `Table` of the same size, and for a
+  /// `Mat` a `Mat` or a `Table`. So a function of a composition also gives the one for a
+  /// fixed composition: `f(t, feed)`. A table is referred to and not copied.
+  ///
+  /// The indices of the formula are its own: they do not clash with indices
+  /// in the arguments, as in `f(x(i))`.
+  ///
   /// With numbers only, the call evaluates instead. `f(Expr{ 2 })` is a constant
   /// expression, with the lifetime and the size limit that `Expr` describes. If
   /// it is too large, make one of the values a parameter of the lambda.
-  /// @param args One expression or number for each parameter of the lambda, at least one an `Expr`.
-  /// @return The expression, which belongs to the function whose variables are
-  /// in `args`, or a constant if there are none.
+  /// @param args One argument for each parameter of the lambda that is not an
+  /// `Index`, at least one of them an `Expr`, a `Vec` or a `Mat`.
+  /// @return The formula: a `Vec` or a `Mat` if the lambda returns one, and an
+  /// `Expr` otherwise. It belongs to the function whose variables are in `args`,
+  /// or is a constant if there are none.
   /// @throws expression_error if the arguments belong to different functions,
   /// or if inserting them makes a mistake, as listed for `Expr`.
   template<class... Args>
-    requires detail::symbolic_arguments<Args...> && detail::takes_arguments<Lambda, sizeof...(Args)>
-  [[nodiscard]] constexpr Expr operator()([[maybe_unused]] Args... args) const
+    requires detail::inserts<Lambda, Args...>
+  [[nodiscard]] constexpr detail::InsertedFormula<Lambda, Args...>::type operator()(
+    [[maybe_unused]] const Args &...args) const
   {
     static_cast<void>(lambda_);
     std::abort();// STUB(#6)
@@ -402,10 +570,12 @@ private:
 
 /// @brief Makes a function from a formula that is written as a lambda.
 ///
-/// The lambda takes its variables as `Expr` and returns an `Expr` or a number,
-/// which makes a constant function: `[](Expr x) { return 2; }` gives 2.0 when
-/// called with a `double`, and the exact constant 2 when called with symbols.
-/// It runs while compiling, when the function is called, and not here.
+/// The lambda takes its variables as `Expr`, `Vec` or `Mat`. Parameters of the type
+/// `Index` are the indices of its sums and not arguments of a call. It returns an
+/// `Expr`, a `Vec`, a `Mat` or a number, which makes a constant function:
+/// `[](Expr x) { return 2; }` gives 2.0 when called with a `double`, and the exact
+/// constant 2 when called with symbols. It runs while compiling, when the
+/// function is called, and not here.
 ///
 /// A lambda that breaks one of these rules does not compile, with a message that
 /// says which:
@@ -414,9 +584,10 @@ private:
 /// - Its parameters are written out, each with its type. A generic lambda, as
 ///   in `[](auto x)`, and one with a variable number of parameters are rejected,
 ///   because their parameters are not known before a call.
-/// - It has at least one parameter, because the number type of a call comes
-///   from its arguments. A formula without parameters is a constant, such as
-///   `constexpr Expr root = sqrt(Expr{ 2 });`.
+/// - It has at least one parameter that is not an `Index`, because the number type
+///   of a call comes from its arguments. A formula without parameters is a
+///   constant, such as `constexpr Expr root = sqrt(Expr{ 2 });`. A sum over nothing
+///   but tables belongs into the function that uses it.
 /// - It is not `mutable`.
 ///
 /// Default arguments are ignored: a call passes every argument.
@@ -432,7 +603,7 @@ private:
 ///
 /// @tparam Settings The options, a constant.
 /// @param lambda The lambda that returns the formula.
-/// @return The function, which is called with one argument for each parameter of the lambda.
+/// @return The function, which is called with one argument for each parameter of the lambda that is not an `Index`.
 template<Options Settings = Options{}, class Lambda>
 [[nodiscard]] constexpr Function<Lambda, Settings> function(Lambda lambda)
 { return Function<Lambda, Settings>{ std::move(lambda) }; }

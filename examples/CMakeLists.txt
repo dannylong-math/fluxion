@@ -73,3 +73,31 @@ fluxion_add_example(
   LIBRARIES
   fluxion::fluxion
   STUBBED)
+fluxion_add_example(
+  mixing_rule_example
+  SOURCES
+  mixing_rule_example.cpp
+  LIBRARIES
+  fluxion::fluxion
+  STUBBED)
+fluxion_add_example(
+  gradient_example
+  SOURCES
+  gradient_example.cpp
+  LIBRARIES
+  fluxion::fluxion
+  STUBBED)
+fluxion_add_example(
+  hessian_example
+  SOURCES
+  hessian_example.cpp
+  LIBRARIES
+  fluxion::fluxion
+  STUBBED)
+fluxion_add_example(
+  reactions_example
+  SOURCES
+  reactions_example.cpp
+  LIBRARIES
+  fluxion::fluxion
+  STUBBED)

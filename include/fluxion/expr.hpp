@@ -30,7 +30,8 @@ namespace detail {
 ///
 /// The parameters of a lambda given to `function()` are its variables. All
 /// other expressions are made from them and from numbers, with `+ - * /`,
-/// `+= -= *= /=`, the math functions in `functions.hpp` and derivatives.
+/// `+= -= *= /=`, the math functions in `functions.hpp` and derivatives. The
+/// components of a `Vec` and the sums in `indexed.hpp` are expressions too.
 ///
 /// Numbers can be used directly, as in `2 * x` and `1 - x`. Only a constant on
 /// its own has to be written out, as in `Expr sum{ 0 }`. Integers and fractions
@@ -71,6 +72,7 @@ namespace detail {
 ///   whose exact value overflows (see `Number`)
 /// - a constant with more than 64 parts
 /// - combining variables that belong to different functions
+/// - wrong use of an index, as listed for `Index`
 ///
 /// Values at run time never throw: there, `1 / x` with x = 0 is infinite. The
 /// same holds for a constant that stays a formula, because it has no value
@@ -79,7 +81,8 @@ namespace detail {
 ///
 /// **Lifetime.** An `Expr` is trivially copyable and never allocates memory for
 /// itself. A constant contains its whole formula, so it is always valid: as a
-/// `constexpr` variable at namespace scope, inside a lambda and at run time. An
+/// `constexpr` variable at namespace scope, inside a lambda and at run time. Only
+/// a `Table` in it is referred to, which is why tables have to be static. An
 /// expression with variables refers to the formula that is being built, and is
 /// valid only while the lambda that received the variables runs.
 ///

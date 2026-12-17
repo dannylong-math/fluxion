@@ -34,6 +34,7 @@ fluxion_add_test(
   SOURCES
   fluxion/fluxion_tests.cpp
   fluxion/host_device_tests.cpp
+  fluxion/indexed_tests.cpp
   fluxion/number_tests.cpp
   examples/patterns_tests.cpp
   LIBRARIES
@@ -47,7 +48,9 @@ fluxion_add_test(
   SOURCES
   fluxion/derivative_constexpr_tests.cpp
   fluxion/expr_constexpr_tests.cpp
+  fluxion/function_components_constexpr_tests.cpp
   fluxion/function_constexpr_tests.cpp
+  fluxion/indexed_constexpr_tests.cpp
   fluxion/number_constexpr_tests.cpp
   fluxion/options_constexpr_tests.cpp
   fluxion/print_constexpr_tests.cpp
@@ -63,7 +66,9 @@ fluxion_add_test(
   SOURCES
   fluxion/derivative_constexpr_tests.cpp
   fluxion/expr_constexpr_tests.cpp
+  fluxion/function_components_constexpr_tests.cpp
   fluxion/function_constexpr_tests.cpp
+  fluxion/indexed_constexpr_tests.cpp
   fluxion/number_constexpr_tests.cpp
   fluxion/options_constexpr_tests.cpp
   fluxion/print_constexpr_tests.cpp
