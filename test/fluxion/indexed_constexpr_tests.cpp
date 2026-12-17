@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <span>
 #include <type_traits>
+#include <utility>
 
 #include "../static_expect.hpp"
 
@@ -74,6 +75,19 @@ template<class Result, class Lhs, class Rhs>
 concept dots = requires(const Lhs &lhs, const Rhs &rhs) {
   { dot(lhs, rhs) } -> std::same_as<Result>;
 };
+
+// A type without a reference stands for a temporary
+template<class Lhs, class Rhs>
+concept dots_with_temporary = requires { dot(std::declval<Lhs>(), std::declval<Rhs>()); };
+
+template<class Symbol>
+concept made_from_entries = requires { Symbol{ { 1, 2, 3 } }; };
+
+template<class Symbol>
+concept made_from_rows = requires { Symbol{ { { 1, 2, 3 }, { 1, 2, 3 } } }; };
+
+template<class Vector>
+concept dots_with_entries = requires(const Vector &vector) { dot(vector, { 1, 2, 3 }); };
 
 template<class Selected, class Element>
 concept builds_vector = requires(Selected index, Element element) {
@@ -181,6 +195,39 @@ const suite<"indexed_constexpr_types"> indexed_types_suite = [] {
   tag("fn:fluxion::Mat::Mat") / "a table of the same shape makes a matrix"_test = [] {
     STATIC_EXPECT(std::constructible_from<Mat<2, 3>, const Table<2, 3> &>);
     STATIC_EXPECT(!std::constructible_from<Mat<3, 2>, const Table<2, 3> &>);
+  };
+};
+
+// A formula refers to its tables, so a temporary one would be gone before the formula is used
+const suite<"indexed_constexpr_temporaries"> temporaries_suite = [] {
+  tag("fn:fluxion::Vec::Vec") / "a temporary table does not make a vector"_test = [] {
+    STATIC_EXPECT(!std::constructible_from<Vec<3>, Table<3>>);
+    STATIC_EXPECT(!std::constructible_from<Vec<3>, const Table<3>>);
+    STATIC_EXPECT(!made_from_entries<Vec<3>>);
+    STATIC_EXPECT(made_from_entries<Table<3>>);
+  };
+
+  tag("fn:fluxion::Mat::Mat") / "a temporary table does not make a matrix"_test = [] {
+    STATIC_EXPECT(!std::constructible_from<Mat<2, 3>, Table<2, 3>>);
+    STATIC_EXPECT(!made_from_rows<Mat<2, 3>>);
+    STATIC_EXPECT(made_from_rows<Table<2, 3>>);
+  };
+};
+
+const suite<"indexed_constexpr_temporary_operands"> temporary_operands_suite = [] {
+  tag("fn:fluxion::Table::operator()") / "a temporary table gives its entries but no expression"_test = [] {
+    STATIC_EXPECT(!std::invocable<Table<3>, Index>);
+    STATIC_EXPECT(!std::invocable<Table<2, 3>, int, Index>);
+    STATIC_EXPECT(std::invocable<Table<3> &, Index>);
+    STATIC_EXPECT(std::invocable<Table<3>, int>);
+  };
+
+  tag("fn:fluxion::dot") / "a temporary table is not multiplied with a vector"_test = [] {
+    STATIC_EXPECT(!dots_with_temporary<Vec<3>, Table<3>>);
+    STATIC_EXPECT(!dots_with_temporary<const Table<3>, Vec<3>>);
+    STATIC_EXPECT(!dots_with_entries<Vec<3>>);
+    STATIC_EXPECT(dots_with_temporary<Vec<3>, const Table<3> &>);
+    STATIC_EXPECT(dots_with_temporary<Table<3>, Table<3>>);
   };
 };
 

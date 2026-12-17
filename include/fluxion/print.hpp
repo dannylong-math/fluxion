@@ -52,7 +52,7 @@ namespace fluxion {
 /// text. Every `Function` can be printed, because `function()` accepts only
 /// lambdas that are formulas. A vector or a matrix prints as the formula of its
 /// component with the index `i`, or `i` and `j`. If `unroll` wrote it out, it prints
-/// as a list of its components in braces.
+/// as a list of its components in braces, and a matrix as a list of such rows.
 ///
 /// @code
 /// constexpr auto twice = function([](Expr speed) { return speed + speed; });
@@ -68,6 +68,16 @@ template<class Lambda, Options Settings, std::convertible_to<std::string_view>..
 [[nodiscard]] constexpr std::string to_string([[maybe_unused]] const Function<Lambda, Settings> &function,
   [[maybe_unused]] const Names &...names)
 {
+  using Formula = detail::SignatureOf<Lambda>;
+  if constexpr (Formula::matrices) {
+    std::abort();// STUB(#17)
+  }
+  if constexpr (detail::vector_symbol<typename Formula::Result>) {
+    std::abort();// STUB(#15)
+  }
+  if constexpr (Formula::components) {
+    std::abort();// STUB(#11)
+  }
   std::abort();// STUB(#9)
 }
 

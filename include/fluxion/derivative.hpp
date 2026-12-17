@@ -75,6 +75,12 @@ template<expression_like Expression, std::size_t Size>
 /// The entry in row i and column j is the derivative of `vector(i)` by
 /// `variable(j)`.
 ///
+/// If `unroll` wrote the vector out, the matrix is written out too, with a formula
+/// of its own for each entry. An entry that is always 0, such as the derivative of
+/// a production rate by a species that does not affect it, needs no operations and
+/// adds no term to a sum over the matrix. A function that returns the matrix still
+/// gives all entries.
+///
 /// @code
 /// constexpr auto slopes = function([](Vec<3> x, Index i) { return jacobian(vec<3>(i, x(i) * x(i)), x); });
 /// // 2*x(i) on the diagonal, 0 elsewhere

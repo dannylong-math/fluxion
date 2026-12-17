@@ -285,6 +285,18 @@ namespace detail {
   template<class T>
   concept symbol = Accepts<T, T>::value;
 
+  /// @brief A `Vec` of any size.
+  template<class T>
+  concept vector_symbol = symbol<T> && std::invocable<const T &, int>;
+
+  /// @brief A `Mat` of any size.
+  template<class T>
+  concept matrix_symbol = symbol<T> && std::invocable<const T &, int, int>;
+
+  /// @brief A `Table` that is gone after the call, as the type of a forwarding reference without `&&`.
+  template<class T>
+  concept temporary_table = !std::is_lvalue_reference_v<T> && IsTable<std::remove_cv_t<T>>::value;
+
   /// @brief A type that a parameter of a lambda may have: a symbol or an `Index`, by value or as a `const` reference.
   template<class T>
   concept symbolic_parameter =
@@ -366,6 +378,10 @@ namespace detail {
       ((std::same_as<std::remove_cvref_t<Parameters>, Expr> || std::same_as<std::remove_cvref_t<Parameters>, Index>)
         && ...)
       && expression_like<Result>;
+    /// Whether a parameter is an index or a vector.
+    static constexpr bool components = indices != 0 || (vector_symbol<std::remove_cvref_t<Parameters>> || ...);
+    /// Whether a parameter or the result is a matrix.
+    static constexpr bool matrices = matrix_symbol<Result> || (matrix_symbol<std::remove_cvref_t<Parameters>> || ...);
   };
 
   /// @brief The signature of any other lambda that is not `mutable`.
@@ -442,6 +458,21 @@ namespace detail {
 /// argument for each parameter of the lambda that is not an `Index`; with another
 /// number of arguments it does not compile.
 ///
+/// **Not available yet** is evaluating a function that takes or returns a `Vec` or
+/// a `Mat`. Such a function can only be inserted so far. This includes calls with
+/// a `Table` but without a symbol: if `attraction` takes an `Expr` and a `Vec`,
+/// `attraction(300.0, feed)` does not compile yet, and neither does `norm(feed)`. A
+/// table holds numbers, so these calls will evaluate the formula. The entries adapt
+/// to the type of the other arguments, as an integer does, and a call with only
+/// tables and integers will compute in `double`. Until then, insert the table into
+/// a function of the other arguments, and select one component of a vector:
+///
+/// @code
+/// constexpr auto feed_attraction = function([](Expr t) { return attraction(t, feed); });
+/// const double result = feed_attraction(300.0);
+/// constexpr auto first_rate = function([](Expr t) { return rates(t)(0); });
+/// @endcode
+///
 /// It holds no data and can be copied freely. Calls may run at the same time
 /// in several threads.
 ///
@@ -485,6 +516,9 @@ public:
 
   /// @brief Evaluates the formula for numbers.
   ///
+  /// So far, this is only for a lambda that takes and returns numbers, besides its
+  /// indices. The description of the class says what to do with a `Vec` or a `Mat`.
+  ///
   /// All arguments are converted to one type first, and the whole formula,
   /// with its constants, is computed in it: the type of the argument that all
   /// others convert to implicitly and without losing precision. The order of the
@@ -524,6 +558,9 @@ public:
   [[nodiscard]] constexpr detail::EvaluationType<Args...> operator()([[maybe_unused]] Args... args) const
   {
     static_cast<void>(lambda_);
+    if constexpr (detail::SignatureOf<Lambda>::components) {
+      std::abort();// STUB(#14)
+    }
     std::abort();// STUB(#6)
   }
 
@@ -540,14 +577,17 @@ public:
   ///
   /// For a `Vec`, the argument is a `Vec` or a `Table` of the same size, and for a
   /// `Mat` a `Mat` or a `Table`. So a function of a composition also gives the one for a
-  /// fixed composition: `f(t, feed)`. A table is referred to and not copied.
+  /// fixed composition: `f(t, feed)` with an `Expr` for `t`. A table is referred to
+  /// and not copied, and a temporary one does not compile.
   ///
   /// The indices of the formula are its own: they do not clash with indices
   /// in the arguments, as in `f(x(i))`.
   ///
-  /// With numbers only, the call evaluates instead. `f(Expr{ 2 })` is a constant
-  /// expression, with the lifetime and the size limit that `Expr` describes. If
-  /// it is too large, make one of the values a parameter of the lambda.
+  /// With numbers only, the call evaluates instead. With numbers and tables only,
+  /// it will do so too, but does not compile yet, see the class. `f(Expr{ 2 })` and
+  /// `norm(Vec<3>{ feed })` are constant expressions, with the lifetime and the size
+  /// limit that `Expr` describes. If one is too large, make one of the values a
+  /// parameter of the lambda.
   /// @param args One argument for each parameter of the lambda that is not an
   /// `Index`, at least one of them an `Expr`, a `Vec` or a `Mat`.
   /// @return The formula: a `Vec` or a `Mat` if the lambda returns one, and an
@@ -561,8 +601,24 @@ public:
     [[maybe_unused]] const Args &...args) const
   {
     static_cast<void>(lambda_);
+    using Formula = detail::SignatureOf<Lambda>;
+    if constexpr (Formula::matrices) {
+      std::abort();// STUB(#17)
+    }
+    if constexpr (detail::vector_symbol<typename Formula::Result>) {
+      std::abort();// STUB(#15)
+    }
+    if constexpr (Formula::components) {
+      std::abort();// STUB(#11)
+    }
     std::abort();// STUB(#6)
   }
+
+  /// @brief Rejects a temporary table, which would be gone before the formula is used.
+  /// @param args The same as for a table that has a name.
+  template<class... Args>
+    requires detail::inserts<Lambda, std::remove_cvref_t<Args>...> && (detail::temporary_table<Args> || ...)
+  void operator()(Args &&...args) const = delete;
 
 private:
   [[no_unique_address]] Lambda lambda_;

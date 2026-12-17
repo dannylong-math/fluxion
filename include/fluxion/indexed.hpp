@@ -36,22 +36,30 @@ namespace fluxion {
 /// Subscripts are written in parentheses, as in `x(i)` and `a(i, j)`, and count
 /// from 0. Square brackets do not compile.
 ///
-/// **Size.** An index gets its size from its subscripts: in `x(i)` with a
-/// `Vec<3>`, `i` runs over 0, 1 and 2. It has one size in the whole lambda, so
-/// that a sum cannot silently stop at the shorter of two vectors. Use another
-/// index for another size. An index can be used in any number of sums.
+/// **Range.** A sum, product or `vec` gives its index all values for which every
+/// subscript in its term is in range. In `sum(i, x(i))` with a `Vec<3>`, `i` runs
+/// over 0, 1 and 2. `x(i + 1)` is the component after `x(i)`, so in
+/// `sum(i, x(i + 1) - x(i))` it runs over 0 and 1. An index can be used in any number
+/// of sums, and has a range of its own in each.
 ///
-/// **Shifts.** `x(i + 1)` is the component after `x(i)`. A sum, product or `vec`
-/// leaves out the values of the index for which a subscript in its term is out
-/// of range, so `sum(i, x(i + 1) - x(i))` has one term less than `x` has
-/// components. Every subscript counts that was written to build the term, also
-/// one that cancels.
+/// **Sizes.** All vectors that a term subscripts with the same index have to have
+/// the same size, so that a sum cannot silently stop at the shortest one. A
+/// shorter vector is allowed only where shifts make up for the difference: the
+/// last value of the index has to select the last component of every shorter vector
+/// and of at least one of the longest. This allows the sum over a staggered grid,
+/// `sum(i, h(i) * (x(i + 1) - x(i)))` with a `Vec<3>` for `x` and a `Vec<2>` for `h`,
+/// but not `sum(i, h(i) * x(i))`, which would ignore `x(2)`. The rows and the columns
+/// of a table or matrix count like the components of a vector.
+///
+/// Every subscript counts that was written to build the term, also one that
+/// cancels. Of a vector made with `vec`, only its own size and subscript count, not
+/// the subscripts in the formula of its components.
 ///
 /// An index is not a number: to use its value, put the values into a `Table`.
 ///
 /// **Mistakes** throw `expression_error`, which is a compile error when the
 /// expression is part of a `function`:
-/// - an index that is used with two sizes
+/// - vectors of different sizes in one term, unless shifts make up for it, see "Sizes"
 /// - an index that is left in the result of the lambda, as in `return x(i);`
 /// - a sum, product or `vec` over a shifted index, as in `sum(i + 1, ...)`
 /// - a sum or product of a term without a subscript with its index, as in
@@ -154,12 +162,31 @@ namespace detail {
 ///
 /// **Declare a table at namespace scope or as `static constexpr`**, also in a
 /// class. Formulas refer to it by its address and never copy it, so it exists
-/// once in the program, in read-only memory. A formula with a table that is
-/// a plain local variable does not compile. If you pass a table to a function of
+/// once in the program, in read-only memory. If you pass a table to a function of
 /// your own, pass it by reference, because a copy is a local variable.
+///
+/// A formula is valid only as long as the tables that it refers to:
+/// - A temporary table, as in `dot(x, Table<3>{ 1, 2, 3 })`, does not compile in a
+///   formula.
+/// - A `function` or a `constexpr` formula does not compile if it still refers to
+///   a table that is a plain local variable.
+/// - A constant formula that is made at run time, as in `const Vec<3> v{ local };`,
+///   does compile. Fluxion cannot check it, so do not use it after the table is gone.
 ///
 /// Fluxion reads the entries while compiling, for example to see that a table is
 /// symmetric. Tables with the same size and the same entries count as the same.
+///
+/// **An entry outside the domain of a function** is common: a feed has a 0 for each
+/// component that is absent. What it does depends on the subscript:
+/// - With an `Index`, an entry counts as a value at run time, and so never throws.
+///   If an entry is 0, `sum(i, 1 / table(i))` is infinite, `log(table(i))` is minus
+///   infinity there, and `sum(i, table(i) * log(table(i)))` is NaN.
+/// - Written out by `unroll` or with a fixed subscript, an entry is a number in the
+///   formula like any other. Then all three throw `expression_error`, as listed for
+///   `Expr`, even in a term with the coefficient 0.
+///
+/// `xlogx(table(i))` is 0 for such an entry in both cases. The same holds for the
+/// components of a `Vec` whose place a table takes.
 ///
 /// A call computes with the entries converted to its number type, so a
 /// `long double` gets only the digits of a `double`. Data that is known only at
@@ -253,11 +280,17 @@ public:
   /// @throws expression_error for a mistake, as listed for `Index`.
   template<class... Subscripts>
     requires detail::symbolic_subscripts<Subscripts...> && (sizeof...(Subscripts) == sizeof...(Extents))
-  [[nodiscard]] constexpr Expr operator()([[maybe_unused]] Subscripts... subscripts) const
+  [[nodiscard]] constexpr Expr operator()([[maybe_unused]] Subscripts... subscripts) const &
   {
     static_cast<void>(this);
     std::abort();// STUB(#11)
   }
+
+  /// @brief Rejects a temporary table, which would be gone before the formula is used.
+  /// @param subscripts The same as for a table that has a name.
+  template<class... Subscripts>
+    requires detail::symbolic_subscripts<Subscripts...> && (sizeof...(Subscripts) == sizeof...(Extents))
+  void operator()(Subscripts... subscripts) const && = delete;
 
   /// @brief The number of entries.
   /// @return The product of the sizes.
@@ -332,7 +365,10 @@ namespace detail {
 /// is trivially copyable, and valid only while the lambda that received
 /// its variables runs. One without variables, such as the result of
 /// `rates(Expr{ 300 })`, is a constant. It contains the formula of its components,
-/// with the same limit of 64 parts, and is always valid.
+/// with the same limit of 64 parts, and is valid as long as the tables in it.
+///
+/// A function that takes or returns a `Vec` can be inserted into other formulas,
+/// but not yet be called with numbers, see `Function`.
 ///
 /// The size is part of the type, so mixing up vectors of different sizes, as in
 /// `dot` of a `Vec<3>` and a `Vec<4>`, does not compile. There is no arithmetic on
@@ -350,12 +386,17 @@ class Vec
 public:
   /// @brief Creates a constant vector, as `Expr{ 2 }` does for a number.
   ///
-  /// It is rarely needed: functions and `dot` accept a `Table` in place of a `Vec`.
+  /// It is rarely needed: `dot` and a function that is called with symbols accept
+  /// a `Table` in place of a `Vec`.
   /// @param table The components. It is referred to and not copied, see `Table`.
   explicit constexpr Vec([[maybe_unused]] const Table<Size> &table)
   {
     std::abort();// STUB(#11)
   }
+
+  /// @brief Rejects a temporary table, which would be gone before the vector is used.
+  /// @param table The table.
+  explicit Vec(const Table<Size> &&table) = delete;
 
   /// @brief Selects a component, as in `x(i)`, `x(i + 1)` or `x(0)`.
   /// @param position An `Index` or an integer, counted from 0.
@@ -398,6 +439,10 @@ public:
     std::abort();// STUB(#17)
   }
 
+  /// @brief Rejects a temporary table, which would be gone before the matrix is used.
+  /// @param table The table.
+  explicit Mat(const Table<Rows, Columns> &&table) = delete;
+
   /// @brief Selects an entry, as in `m(i, j)` or `m(0, j)`.
   /// @param row An `Index` or an integer, counted from 0.
   /// @param column An `Index` or an integer, counted from 0.
@@ -422,7 +467,16 @@ public:
 /// its derivatives. For that, every index of the table has to be written out or be
 /// a fixed number. A power whose exponent is a whole number then
 /// needs only multiplications and divisions, as with an exact integer,
-/// although a table holds `double`s.
+/// although a table holds `double`s. An entry outside the domain of a function is
+/// a mistake here, see `Table`.
+///
+/// **Using the vector.** `vec<N>(unroll(i), ...)` has a formula of its own for each
+/// component and is used like any other vector. A sum, product or `vec` whose term
+/// subscripts it with the index, also shifted, is written out too, as if that index
+/// were marked with `unroll`. The same goes for `sum` and `dot` of the vector, and for
+/// the sums of a function that it is inserted into. With `production` from the
+/// example, `sum(i, mass(i) * production(rate)(i))` has no term for a component that
+/// is always 0. A `jacobian` of the vector is written out as well.
 ///
 /// The compile time and the size of the program grow with the number of terms that
 /// remain. Without `unroll` they do not depend on the number of components.
@@ -553,6 +607,17 @@ template<std::size_t Size>
   std::abort();// STUB(#11)
 }
 
+/// @brief Rejects a temporary table, which would be gone before the formula is used.
+///
+/// @code
+/// constexpr Table<3> covolume{ 1.0, 2.0, 4.0 };  // give the table a name instead
+/// constexpr auto mixture = function([](Vec<3> x) { return dot(x, covolume); });
+/// @endcode
+///
+/// @param lhs The vector.
+/// @param rhs The table.
+template<std::size_t Size> void dot(Vec<Size> lhs, const Table<Size> &&rhs) = delete;
+
 /// @brief Weights the components of a vector with the entries of a table and adds them up.
 ///
 /// @code
@@ -568,6 +633,17 @@ template<std::size_t Size>
 {
   std::abort();// STUB(#11)
 }
+
+/// @brief Rejects a temporary table, which would be gone before the formula is used.
+///
+/// @code
+/// constexpr Table<3> covolume{ 1.0, 2.0, 4.0 };  // give the table a name instead
+/// constexpr auto mixture = function([](Vec<3> x) { return dot(covolume, x); });
+/// @endcode
+///
+/// @param lhs The table.
+/// @param rhs The vector.
+template<std::size_t Size> void dot(const Table<Size> &&lhs, Vec<Size> rhs) = delete;
 
 /// @brief Multiplies two tables entry by entry and adds up the products.
 ///
@@ -623,10 +699,14 @@ template<std::size_t Size> [[nodiscard]] constexpr double dot(const Table<Size> 
 /// @brief Makes a vector from a formula for its components: `vec<Size>(i, element)(i)` is `element`.
 ///
 /// The size has to be written, because it is part of the type and an index does
-/// not have it in its type. It has to be the number of values of the index: all
-/// of them, or fewer if a subscript in `element` is shifted up, as in
-/// `vec<2>(i, x(i + 1) - x(i))` for a `Vec<3>`. An index without any subscript so
-/// far gets this size.
+/// not have it in its type. It has to be the number of values that the index has in
+/// `element`, see "Range" at `Index`: `vec<2>(i, x(i + 1) - x(i))` for a `Vec<3>`. An
+/// element without a subscript with the index, as in `vec<3>(i, t)`, is the same
+/// for every component.
+///
+/// When the vector is subscripted, it counts as one of this size, whatever the
+/// sizes in `element` were. With `d` for the differences above, `sum(i, h(i) * d(i))`
+/// needs a `Vec<2>` for `h`.
 ///
 /// @code
 /// constexpr Table<2> activation{ 1000.0, 2000.0 };
@@ -639,7 +719,7 @@ template<std::size_t Size> [[nodiscard]] constexpr double dot(const Table<Size> 
 /// @param element The component for that index: an expression or a number.
 /// @return The vector, which no longer depends on the index.
 /// @throws expression_error if `Size` is not the number of values of the index,
-/// if the element does not exist for the value 0, as with `x(i - 1)`, or for
+/// if the index cannot be 0 in the element, as with `x(i - 1)`, or for
 /// another mistake, as listed for `Index`.
 template<std::size_t Size, expression_like Element>
 [[nodiscard]] constexpr Vec<Size> vec([[maybe_unused]] Index index, [[maybe_unused]] Element element)
@@ -650,7 +730,7 @@ template<std::size_t Size, expression_like Element>
 /// @brief Makes a vector with a formula of its own for each component.
 ///
 /// Each component is simplified by itself, for a vector that is computed from a
-/// sparse table. See `unroll`.
+/// sparse table. `unroll` describes this and how such a vector is used.
 ///
 /// @code
 /// constexpr Table<3> sparse{ 0, 3, 1 };

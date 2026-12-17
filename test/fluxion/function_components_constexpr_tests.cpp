@@ -80,6 +80,16 @@ const suite<"function_components_constexpr_matrices"> matrices_suite = [] {
   };
 };
 
+const suite<"function_components_constexpr_temporaries"> temporaries_suite = [] {
+  tag("fn:fluxion::Function::operator()") / "a temporary table cannot be inserted"_test = [] {
+    STATIC_EXPECT(!std::invocable<const Mixture &, Expr, Table<3>>);
+    STATIC_EXPECT(!std::invocable<const Mixture &, const Expr &, const Table<3>>);
+    STATIC_EXPECT(!std::invocable<const Form &, Table<2, 3>, Vec<3> &>);
+    STATIC_EXPECT(std::invocable<const Mixture &, Expr, Table<3> &>);
+    STATIC_EXPECT(std::invocable<const Form &, const Table<2, 3> &, Vec<3>>);
+  };
+};
+
 const suite<"function_components_constexpr_results"> results_suite = [] {
   tag("fn:fluxion::Function::operator()") / "a call with symbols returns what the lambda returns"_test = [] {
     STATIC_EXPECT(gives<Vec<3>, Slopes, Expr, Vec<3>>);
