@@ -18,6 +18,61 @@ import prsize
 
 CONFIG = Path(".github/pipeline.toml")
 TASK_FILE = "pipeline-task.json"
+DEFAULT_BASE = "origin/main"
+
+
+def _git(root: Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
+
+
+def recorded_base(root: Path, branch: str) -> str | None:
+    """The base recorded for a branch with `set_branch_base`."""
+    return _git(root, "config", "--get", f"branch.{branch}.pipeline-base").stdout.strip() or None
+
+
+def branch_base(root: Path) -> str:
+    """What the current branch is compared with: the base recorded for it, or
+    `origin/main`. A branch in a stack records the branch below it, so that
+    its gates judge only its own changes.
+
+    The branch below can be rebased or deleted while this one is worked on.
+    The commit this branch started from then still tells what is its own."""
+    branch = _git(root, "branch", "--show-current").stdout.strip()
+    base = (recorded_base(root, branch) if branch else None) or DEFAULT_BASE
+    start = _git(root, "config", "--get", f"branch.{branch}.pipeline-start").stdout.strip() if branch else ""
+    if not start or _git(root, "merge-base", "--is-ancestor", start, "HEAD").returncode != 0:
+        return base
+    common = _git(root, "merge-base", base, "HEAD").stdout.strip()
+    return base if common and _git(root, "merge-base", "--is-ancestor", start, common).returncode == 0 else start
+
+
+def set_branch_base(root: Path, branch: str, base: str) -> None:
+    """Record `base` for `branch`. It is kept in the repository's git config,
+    which all worktrees share and which forgets it with the branch."""
+    subprocess.run(["git", "-C", str(root), "config", f"branch.{branch}.pipeline-base", base], check=True)
+
+
+def start_branch(root: Path, branch: str, base: str) -> None:
+    """Switch to `branch` and record its base. A branch that only exists on
+    GitHub is fetched from there; one that does not exist is created from
+    `base`."""
+
+    def exists(ref: str) -> bool:
+        return _git(root, "rev-parse", "--verify", "--quiet", ref).returncode == 0
+
+    if exists(f"refs/heads/{branch}"):
+        result = _git(root, "switch", branch)
+    else:
+        _git(root, "fetch", "--quiet", "--prune", "origin")
+        remote = f"origin/{branch}"
+        result = _git(root, "switch", "--no-track", "-c", branch, remote if exists(f"refs/remotes/{remote}") else base)
+    if result.returncode != 0:
+        raise ValueError(result.stderr.strip())
+    start = _git(root, "merge-base", base, "HEAD")
+    if start.returncode != 0:
+        raise ValueError(f"{branch} has nothing in common with {base}: {start.stderr.strip()}")
+    set_branch_base(root, branch, base)
+    _git(root, "config", f"branch.{branch}.pipeline-start", start.stdout.strip())
 
 
 def load_config(root: Path) -> dict:
@@ -98,7 +153,10 @@ def check(root: Path, cfg: dict, workflow: str, base: str, run=subprocess.run) -
     code, output, data = build_and_index(root, cfg, run)
     if code != 0 or data is None:
         return gates.FAIL, f"## Gates: {workflow}\n\nThe build or the tests failed:\n\n```\n{output}\n```\n"
-    results = run_gates(root, cfg, workflow, base, None, data, local=True)
+    try:
+        results = run_gates(root, cfg, workflow, base, None, data, local=True)
+    except subprocess.CalledProcessError as error:  # such as a base that is gone: never pass unchecked
+        return gates.FAIL, f"## Gates: {workflow}\n\nThe change could not be compared with `{base}`:\n\n```\n{error.stderr}\n```\n"
     return gates.verdict(results), gates.markdown(results, workflow)
 
 
@@ -109,7 +167,7 @@ def _agent_state_path(root: Path, hook_input: dict) -> Path:
     return git_dir(root) / f"pipeline-agent-{agent}.json"
 
 
-def stop_hook(hook_input: dict, run=subprocess.run, workflow: str | None = None, base: str = "origin/main") -> tuple[int, str]:
+def stop_hook(hook_input: dict, run=subprocess.run, workflow: str | None = None, base: str | None = None) -> tuple[int, str]:
     """The Stop hook. Without a task in this worktree it does nothing. With
     one, it runs the task's gates and, while they fail, keeps the agent at
     work (exit code 2, the report on stderr), up to `max_attempts` times in
@@ -117,7 +175,8 @@ def stop_hook(hook_input: dict, run=subprocess.run, workflow: str | None = None,
 
     With `workflow` it is the stop hook of a workflow subagent (its
     SubagentStop): it runs that workflow's gates whether or not a task is
-    recorded, compares with `base`, and counts the attempts per subagent."""
+    recorded and counts the attempts per subagent. `base` defaults to the
+    one recorded for the branch (see `branch_base`)."""
     cwd = Path(hook_input.get("cwd") or ".")
     top = subprocess.run(["git", "-C", str(cwd), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
     if top.returncode != 0:
@@ -126,7 +185,7 @@ def stop_hook(hook_input: dict, run=subprocess.run, workflow: str | None = None,
     if workflow:
         state_path = _agent_state_path(root, hook_input)
         task = json.loads(state_path.read_text()) if state_path.exists() else {}
-        task.update(workflow=workflow, base=base)
+        task.update(workflow=workflow, base=base or branch_base(root))
 
         def save(task: dict) -> None:
             state_path.write_text(json.dumps(task, indent=2) + "\n")
@@ -140,7 +199,7 @@ def stop_hook(hook_input: dict, run=subprocess.run, workflow: str | None = None,
             write_task(root, task)
 
     cfg = load_config(root)
-    verdict, report = check(root, cfg, task["workflow"], task.get("base", "origin/main"), run)
+    verdict, report = check(root, cfg, task["workflow"], task.get("base") or branch_base(root), run)
     if verdict != gates.FAIL:
         task["attempts"] = 0
         save(task)

@@ -77,6 +77,22 @@ def no_suppressions(change: Change, gates: dict) -> Result:
     return Result("no_suppressions", PASS, "no check switched off")
 
 
+def no_stubs(change: Change, gates: dict) -> Result:
+    """A design-api PR fixes the API with placeholder bodies (stubs). No
+    other PR may add one, and the PR that brings an epic to main contains
+    every one that is left."""
+    found = [
+        f"{c.path}:{n}"
+        for c, count in zip(change.diff, change.counts)
+        if count.kind in ("code", "test")
+        for n, text in zip(c.added, c.added_text)
+        if any(marker in text for marker in gates["stub_markers"])
+    ]
+    if found:
+        return Result("no_stubs", FAIL, "implement these placeholders: " + ", ".join(found))
+    return Result("no_stubs", PASS, "no placeholder left")
+
+
 def protected_unchanged(change: Change, gates: dict) -> Result:
     touched = sorted({p for c in change.diff for p in (c.path, c.old_path) if p and any(p.startswith(x) for x in gates["protected_paths"])})
     if touched:
@@ -150,7 +166,7 @@ def changed_documented(change: Change, gates: dict) -> Result:
 
 CHECKS = {
     f.__name__: f
-    for f in (no_suppressions, protected_unchanged, library_comments_only, tests_added, changed_covered, targets_covered, changed_documented)
+    for f in (no_suppressions, no_stubs, protected_unchanged, library_comments_only, tests_added, changed_covered, targets_covered, changed_documented)
 }
 
 

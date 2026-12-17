@@ -7,6 +7,7 @@ from gates import ASK, FAIL, PASS
 GATES = {
     "protected_paths": [".clang-tidy", "cmake/"],
     "suppressions": ["NOLINT", "-Wno-"],
+    "stub_markers": ["STUB(#", " STUBBED"],
     "branch_accept": 100,
     "branch_ask": 90,
 }
@@ -55,6 +56,20 @@ class Suppressions(unittest.TestCase):
         self.assertIn("CMakeLists.txt:9 adds `-Wno-`", r.message)
         self.assertNotIn("AGENTS.md", r.message)
         self.assertEqual(gates.no_suppressions(change([("src/a.cpp", "code", 1, [(1, "int y;")])]), GATES).level, PASS)
+
+
+class Stubs(unittest.TestCase):
+    def test_added_stubs_and_stubbed_examples_fail(self):
+        c = change(
+            [
+                ("src/a.cpp", "code", 1, [(3, "std::abort();// STUB(#45)")]),
+                ("examples/CMakeLists.txt", "test", 1, [(9, "fluxion_add_example(x SOURCES x.cpp STUBBED)")]),
+                ("AGENTS.md", "docs", 0, [(1, "mark it STUB(#45)")]),
+            ]
+        )
+        r = gates.no_stubs(c, GATES)
+        self.assertEqual((r.level, r.message), (FAIL, "implement these placeholders: src/a.cpp:3, examples/CMakeLists.txt:9"))
+        self.assertEqual(gates.no_stubs(change([("src/a.cpp", "code", 1, [(1, "int y;")])]), GATES).level, PASS)
 
 
 class Protected(unittest.TestCase):

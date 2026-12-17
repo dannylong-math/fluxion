@@ -8,7 +8,7 @@
 
 # Paths (prefixes) whose changes count as library code and as tests.
 code_paths = ["src/", "include/"]
-test_paths = ["test/", "fuzz_test/", "benchmark/"]
+test_paths = ["test/", "fuzz_test/", "benchmark/", "examples/"]
 
 # Changed lines (added plus removed) of library code. Blank lines and
 # comments, Doxygen included, do not count: documentation ships with the code
@@ -44,6 +44,19 @@ require_examples = true
 # reach this branch coverage (percent). Otherwise it is a `draft`.
 tested_branch = 100
 
+[epic]
+# How far the epic skill (/epic) may run ahead of your reviews. A mistake in
+# one PR spreads to the PRs stacked on it, so the depth matters most.
+max_depth = 4   # PRs on top of each other
+max_open = 10   # PRs open at the same time
+# Issues worked on at the same time, each with its own build.
+max_agents = 2
+# An epic has three phases, and each starts when the one before it is merged
+# into the epic's branch: the API, everything else, and optimization. The
+# limits above do not apply to the API phase.
+api_workflows = ["design-api"]
+last_workflows = ["optimize"]
+
 [gates]
 # Checks that a change has to pass before an agent may finish its task (the
 # Stop hook in .claude/settings.json) and before a PR may merge (CI). Each
@@ -59,6 +72,10 @@ protected_paths = [
 suppressions = [
   "NOLINT", "cppcheck-suppress", "-Wno-", "diagnostic ignored", "LCOV_EXCL", "GCOVR_EXCL", "mull-off",
 ]
+# What marks a placeholder that a design-api PR leaves for a later issue: a
+# `// STUB(#<issue>)` comment in a function body, and the STUBBED option of
+# an example that cannot run yet (examples/CMakeLists.txt).
+stub_markers = ["STUB(#", " STUBBED"]
 # The limits for `targets_covered`: the branch coverage of the functions that
 # the tests of a write-tests PR are tagged with. Such a PR changes no library
 # code, so Codecov has no changed lines to judge. At `accept` or above it
@@ -79,28 +96,34 @@ max_attempts = 3
 # open, and is stricter: it wants every line and branch of each function that
 # is touched, in each version of a template, where Codecov merges the versions.
 [workflows.implement-feature]
-checks = ["no_suppressions", "protected_unchanged", "changed_documented"]
+checks = ["no_suppressions", "no_stubs", "protected_unchanged", "changed_documented"]
 local_checks = ["changed_covered"]
 
+# The public API of an epic, agreed before anything is implemented: headers,
+# their documentation and examples, with stubs for bodies. Nothing runs yet,
+# so it measures no coverage.
+[workflows.design-api]
+checks = ["no_suppressions", "protected_unchanged", "changed_documented"]
+
 [workflows.fix-bug]
-checks = ["no_suppressions", "protected_unchanged", "tests_added", "changed_documented"]
+checks = ["no_suppressions", "no_stubs", "protected_unchanged", "tests_added", "changed_documented"]
 local_checks = ["changed_covered"]
 
 [workflows.write-tests]
-checks = ["no_suppressions", "protected_unchanged", "library_comments_only", "tests_added", "targets_covered"]
+checks = ["no_suppressions", "no_stubs", "protected_unchanged", "library_comments_only", "tests_added", "targets_covered"]
 
 [workflows.refactor]
-checks = ["no_suppressions", "protected_unchanged", "changed_documented"]
+checks = ["no_suppressions", "no_stubs", "protected_unchanged", "changed_documented"]
 local_checks = ["changed_covered"]
 
 [workflows.optimize]
-checks = ["no_suppressions", "protected_unchanged", "changed_documented"]
+checks = ["no_suppressions", "no_stubs", "protected_unchanged", "changed_documented"]
 local_checks = ["changed_covered"]
 
 [workflows.document]
-checks = ["no_suppressions", "protected_unchanged", "library_comments_only", "changed_documented"]
+checks = ["no_suppressions", "no_stubs", "protected_unchanged", "library_comments_only", "changed_documented"]
 
 # A change that names no workflow, such as one made by hand.
 [workflows.default]
-checks = ["no_suppressions", "changed_documented"]
+checks = ["no_suppressions", "no_stubs", "changed_documented"]
 local_checks = ["changed_covered"]

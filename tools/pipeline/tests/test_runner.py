@@ -73,8 +73,70 @@ class Tasks(Repo):
         self.assertEqual(runner.coverage_preset(self.root), "coverage-clang")
 
 
+class Branches(Repo):
+    def test_a_branch_is_compared_with_its_recorded_base(self):
+        self.assertEqual(runner.branch_base(self.root), "origin/main")
+        runner.start_branch(self.root, "1-a", "main")
+        self.git("commit", "-qam", "a")
+        runner.start_branch(self.root, "2-b", "1-a")
+        self.assertEqual(runner.branch_base(self.root), "1-a")
+        runner.start_branch(self.root, "1-a", "2-b")  # an existing branch is kept, its base updated
+        self.assertEqual(runner.branch_base(self.root), "2-b")
+        self.git("switch", "-q", "--detach")
+        self.assertEqual(runner.branch_base(self.root), "origin/main")
+
+    def test_a_base_that_is_rebased_or_deleted_does_not_widen_the_change(self):
+        def rev(ref):
+            return subprocess.run(["git", "-C", str(self.root), "rev-parse", ref], capture_output=True, text=True).stdout.strip()
+
+        runner.start_branch(self.root, "1-a", "main")
+        self.git("commit", "-qam", "a")
+        runner.start_branch(self.root, "2-b", "1-a")
+        start = rev("1-a")
+        self.git("commit", "-q", "--allow-empty", "-m", "b")
+        self.git("branch", "-qf", "1-a", "main")  # as if it was rewritten
+        self.assertEqual(runner.branch_base(self.root), start)
+        self.git("branch", "-qD", "1-a")
+        self.assertEqual(runner.branch_base(self.root), start)
+        # merged into main instead: main contains the start
+        self.git("branch", "-qf", "main", start)
+        runner.set_branch_base(self.root, "2-b", "main")
+        self.assertEqual(runner.branch_base(self.root), "main")
+
+    def test_a_branch_on_github_is_fetched_as_it_is_there(self):
+        with tempfile.TemporaryDirectory() as origin:
+            subprocess.run(["git", "init", "-q", "--bare", origin], check=True)
+            self.git("remote", "add", "origin", origin)
+            runner.start_branch(self.root, "1-a", "main")
+            self.git("commit", "-qam", "a")
+            self.git("push", "-q", "origin", "main", "1-a")
+            self.git("switch", "-q", "main")
+            self.git("branch", "-qD", "1-a")
+            runner.start_branch(self.root, "1-a", "origin/main")
+            self.assertEqual(Path(self.root, "src/a.cpp").read_text(), SOURCE)
+            self.assertEqual(runner.branch_base(self.root), "origin/main")
+
+    def test_an_unknown_base_is_an_error(self):
+        with self.assertRaises(ValueError):
+            runner.start_branch(self.root, "1-a", "nowhere")
+
+
 @unittest.skipUnless(shutil.which("doxygen"), "needs doxygen")
 class Check(Repo):
+    def test_the_stop_hook_judges_a_stacked_branch_on_its_own_changes(self):
+        runner.start_branch(self.root, "1-a", "main")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "library code of the PR below")
+        runner.start_branch(self.root, "2-b", "1-a")
+        Path(self.root, "test").mkdir()
+        Path(self.root, "test/a_tests.cpp").write_text('tag("fn:sign");\n')
+        hook = {"cwd": str(self.root), "agent_id": "a"}
+        code, report = runner.stop_hook(hook, fake_cmake(FULL), workflow="write-tests")
+        self.assertEqual(code, 0, report)
+        code, report = runner.stop_hook(hook, fake_cmake(FULL), workflow="write-tests", base="main")
+        self.assertEqual(code, 2)
+        self.assertIn("may not change library code", report)
+
     def test_passes_with_full_coverage(self):
         verdict, report = runner.check(self.root, runner.load_config(self.root), "implement-feature", "main", fake_cmake(FULL))
         self.assertEqual(verdict, "pass", report)
@@ -89,6 +151,12 @@ class Check(Repo):
             data = json.loads(Path(self.root, "out/functions/functions.json").read_text())
             ci = runner.run_gates(self.root, cfg, workflow, "main", None, data)
             self.assertNotIn("changed_covered", [r.check for r in ci])
+
+    def test_fails_when_the_base_is_gone(self):
+        hook = {"cwd": str(self.root), "agent_id": "a"}
+        code, report = runner.stop_hook(hook, fake_cmake(FULL), workflow="implement-feature", base="origin/gone")
+        self.assertEqual(code, 2)
+        self.assertIn("could not be compared with `origin/gone`", report)
 
     def test_fails_when_the_build_fails(self):
         verdict, report = runner.check(self.root, runner.load_config(self.root), "default", "main", fake_cmake(None, 1))

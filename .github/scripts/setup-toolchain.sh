@@ -15,6 +15,24 @@ sudo=""
 if [ "$(id -u)" -ne 0 ]; then sudo="sudo"; fi
 
 export DEBIAN_FRONTEND=noninteractive
+
+# Downloads from archive.ubuntu.com sometimes take ten minutes. Use the mirror
+# next to GitHub's machines if it answers, with the usual servers for what it
+# fails to deliver, as GitHub's own Ubuntu images do. (The GCC image is Debian
+# and has no such file.)
+mirror=azure.archive.ubuntu.com
+sources=/etc/apt/sources.list.d/ubuntu.sources
+if [ -f "$sources" ] && timeout 5 bash -c "exec 3<>/dev/tcp/$mirror/80"; then
+  printf '%s\tpriority:%s\n' \
+    "http://$mirror/ubuntu/" 1 \
+    http://archive.ubuntu.com/ubuntu/ 2 \
+    http://security.ubuntu.com/ubuntu/ 3 | $sudo tee /etc/apt/apt-mirrors.txt > /dev/null
+  $sudo sed -i 's|^URIs: .*ubuntu\.com/ubuntu/*$|URIs: mirror+file:/etc/apt/apt-mirrors.txt|' "$sources"
+fi
+# Give up on a server that stops answering instead of waiting for it
+printf 'Acquire::Retries "3";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' \
+  | $sudo tee /etc/apt/apt.conf.d/80-ci-downloads > /dev/null
+
 $sudo apt-get update -qq
 $sudo apt-get install -y -qq --no-install-recommends \
   ca-certificates curl wget gnupg lsb-release \

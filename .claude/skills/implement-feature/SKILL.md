@@ -20,6 +20,11 @@ branch of the functions you change covered, in each version of a template
    `@return` when it returns a value, and a short `@code` example of its
    typical use (see the `document` skill). Describe the contract, not the
    code.
-5. Stay in scope: the feature, its tests and its documentation. Refactoring
+5. If the API was designed beforehand, its functions are stubs marked
+   `// STUB(#<issue>)`. Replace every one that names your issue, and drop the
+   `STUBBED` option of an example in `examples/` once nothing it calls is a
+   stub. Keep the agreed signatures and contracts; if one cannot work, stop
+   and report why instead of changing it.
+6. Stay in scope: the feature, its tests and its documentation. Refactoring
    or optimizing other code, and any change to the build or to a check, are
    issues of their own; note them for the user instead.

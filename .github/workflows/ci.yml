@@ -7,6 +7,8 @@ on:
   push:
     branches:
       - main
+  # A checkpoint of an epic's branch: gh workflow run ci.yml --ref dev-epic-42
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -17,9 +19,17 @@ env:
   GCC_IMAGE: "gcc:16"
   LLVM_VERSION: "23"
 
+# The builds and the coverage gates run on main, on every PR into main, on
+# demand, and on a PR labelled `full-ci`. Other PRs, those stacked on an
+# epic's branch, only get the cheap checks: their gates ran locally, and the
+# epic skill asks for the full set at its checkpoints.
 jobs:
   config:
     name: Pick compilers
+    if: >-
+      github.event_name != 'pull_request'
+      || github.event.pull_request.base.ref == github.event.repository.default_branch
+      || contains(github.event.pull_request.labels.*.name, 'full-ci')
     runs-on: ubuntu-latest
     outputs:
       compilers: ${{ steps.pick.outputs.compilers }}
@@ -45,7 +55,7 @@ jobs:
     needs: config
     runs-on: ubuntu-latest
     container:
-      image: ${{ matrix.compiler == 'gcc' && needs.config.outputs.gcc_image || 'ubuntu:24.04' }}
+      image: ${{ matrix.compiler == 'gcc' && needs.config.outputs.gcc_image || 'ubuntu:26.04' }}
       # the sanitizers need ptrace and an unrestricted address space layout
       options: --cap-add=SYS_PTRACE --security-opt seccomp=unconfined
     strategy:
@@ -80,7 +90,7 @@ jobs:
       contents: read
       id-token: write # proves to Codecov who uploads, instead of a stored token
     container:
-      image: ${{ needs.config.outputs.coverage_compiler == 'gcc' && needs.config.outputs.gcc_image || 'ubuntu:24.04' }}
+      image: ${{ needs.config.outputs.coverage_compiler == 'gcc' && needs.config.outputs.gcc_image || 'ubuntu:26.04' }}
       options: --cap-add=SYS_PTRACE --security-opt seccomp=unconfined
     steps:
       - uses: actions/checkout@v7
@@ -131,7 +141,7 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ' ') }}
-          BASE_REF: ${{ github.base_ref }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -174,7 +184,7 @@ jobs:
       # warning; it does not fail the build.
       - name: PR size
         if: github.event_name == 'pull_request'
-        run: python3 tools/pipeline/pipeline.py pr-size --base "origin/${{ github.base_ref }}" --head "${{ github.event.pull_request.head.sha }}"
+        run: python3 tools/pipeline/pipeline.py pr-size --base "origin/${{ github.event.pull_request.base.ref }}" --head "${{ github.event.pull_request.head.sha }}"
 
   format:
     name: clang-format

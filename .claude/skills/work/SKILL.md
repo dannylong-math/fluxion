@@ -5,6 +5,10 @@ description: Work on one or more GitHub issues of this repository from start to 
 
 # Work on issues
 
+To work on a whole epic in stacked pull requests, use the `epic` skill
+instead. Do not start on an issue of an epic that already has a branch
+`dev-epic-<number>`: that skill is working on it.
+
 The user names one or more issues of this repository, as in `/work 42` or
 `/work 42 43`. Each issue has a `workflow:<name>` label that says how the
 work is done and which gates it must pass (`.github/pipeline.toml`). Several
@@ -45,7 +49,7 @@ context, the workflow's skill, and its own model and effort:
 
 | Workflow | Agent | Model | Effort |
 | --- | --- | --- | --- |
-| implement-feature, fix-bug, optimize | `<name>-worker` | opus | high |
+| design-api, implement-feature, fix-bug, optimize | `<name>-worker` | opus | high |
 | refactor | `refactor-worker` | opus | medium |
 | write-tests | `write-tests-worker` | sonnet | medium |
 | document | `document-worker` | sonnet | low |
