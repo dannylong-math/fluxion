@@ -1,0 +1,157 @@
+#ifndef FLUXION_EXPR_HPP
+#define FLUXION_EXPR_HPP
+
+/// @file
+/// @brief Symbolic expressions and their arithmetic.
+
+#include <fluxion/number.hpp>
+
+#include <concepts>
+#include <cstdlib>
+
+namespace fluxion {
+
+class Expr;
+
+/// @brief What an expression can be built from: an `Expr`, or a number that a `Number` can be made from.
+template<class T>
+concept expression_like = std::same_as<T, Expr> || std::same_as<T, Number> || integer_number<T> || double_number<T>;
+
+/// @brief Parts of the library that are not for users.
+namespace detail {
+
+  /// @brief Expressions and numbers, at least one of them an expression.
+  template<class... Args>
+  concept symbolic_arguments = (std::same_as<Args, Expr> || ...) && (expression_like<Args> && ...);
+
+}// namespace detail
+
+/// @brief A symbolic expression of real variables.
+///
+/// The parameters of a lambda given to `function()` are its variables. All
+/// other expressions are made from them and from numbers, with `+ - * /`, the
+/// math functions in `functions.hpp` and derivatives.
+///
+/// Numbers can be used directly, as in `2 * x` and `1 - x`. Only a constant on
+/// its own has to be written out, as in `Expr sum{ 0 }`. Integers and fractions
+/// stay exact: write `x / 3` or `Expr{ 1 } / 3`, because C++ computes `1 / 3` as
+/// the integer 0 before Fluxion sees it.
+///
+/// **Simplification.** Expressions follow the algebra of real numbers, not of
+/// floating-point numbers: terms may be reordered, collected and cancelled.
+/// So `x / x` is 1, even where x is 0 at run time, and the last digits of a
+/// result can differ from those of the formula as written.
+///
+/// **Mistakes** throw `expression_error`, which is a compile error when the
+/// expression is part of a `function`:
+/// - dividing by an expression that is the constant 0, also after
+///   simplification, as in `1 / (x - x)`
+/// - a math function of a constant outside its real domain, as in `sqrt(Expr{ -1 })`
+/// - a constant, written or computed, that is infinite or not a number, or
+///   whose exact value overflows (see `Number`)
+/// - combining variables that belong to different functions
+///
+/// Values at run time never throw: there, `1 / x` with x = 0 is infinite.
+///
+/// An `Expr` is a small handle and cheap to copy. It owns nothing: an
+/// expression with variables is valid only while the lambda that received them
+/// runs. Constants are always valid.
+///
+/// @code
+/// constexpr auto area = function([](Expr width, Expr height) {
+///   const Expr border{ 2 };
+///   return (width - border) * (height - border);
+/// });
+/// const double result = area(5.0, 4.0);  // 6.0
+/// @endcode
+class Expr
+{
+public:
+  /// @brief Creates the constant 0, for example to start a sum.
+  constexpr Expr() = default;
+
+  /// @brief Creates an exact integer constant.
+  /// @param value The integer.
+  /// @throws expression_error if `value` is outside -(2^63 - 1) to 2^63 - 1.
+  template<integer_number T> explicit constexpr Expr([[maybe_unused]] T value)
+  {
+    std::abort();// STUB(#5)
+  }
+
+  /// @brief Creates a `double` constant, which is not exact even if its value is whole.
+  /// @param value The value; a `long double` does not compile where it would lose digits.
+  /// @throws expression_error if `value` is infinite or not a number.
+  template<double_number T> explicit constexpr Expr([[maybe_unused]] T value)
+  {
+    std::abort();// STUB(#5)
+  }
+
+  /// @brief Creates a constant from a number, such as an exact fraction.
+  /// @param value The number.
+  /// @throws expression_error if `value` is infinite or not a number.
+  explicit constexpr Expr([[maybe_unused]] const Number &value)
+  {
+    std::abort();// STUB(#5)
+  }
+
+  /// @brief Negates an expression.
+  /// @param operand The expression.
+  /// @return The negated expression.
+  [[nodiscard]] friend constexpr Expr operator-([[maybe_unused]] Expr operand)
+  {
+    std::abort();// STUB(#5)
+  }
+
+  /// @brief Adds two expressions; either may be a number.
+  /// @param lhs The first expression.
+  /// @param rhs The second expression.
+  /// @return The sum.
+  /// @throws expression_error for a mistake, as listed for the class.
+  template<class Lhs, class Rhs>
+    requires detail::symbolic_arguments<Lhs, Rhs>
+  [[nodiscard]] friend constexpr Expr operator+([[maybe_unused]] Lhs lhs, [[maybe_unused]] Rhs rhs)
+  {
+    std::abort();// STUB(#5)
+  }
+
+  /// @brief Subtracts two expressions; either may be a number.
+  /// @param lhs The expression to subtract from.
+  /// @param rhs The expression to subtract.
+  /// @return The difference.
+  /// @throws expression_error for a mistake, as listed for the class.
+  template<class Lhs, class Rhs>
+    requires detail::symbolic_arguments<Lhs, Rhs>
+  [[nodiscard]] friend constexpr Expr operator-([[maybe_unused]] Lhs lhs, [[maybe_unused]] Rhs rhs)
+  {
+    std::abort();// STUB(#5)
+  }
+
+  /// @brief Multiplies two expressions; either may be a number.
+  /// @param lhs The first expression.
+  /// @param rhs The second expression.
+  /// @return The product.
+  /// @throws expression_error for a mistake, as listed for the class.
+  template<class Lhs, class Rhs>
+    requires detail::symbolic_arguments<Lhs, Rhs>
+  [[nodiscard]] friend constexpr Expr operator*([[maybe_unused]] Lhs lhs, [[maybe_unused]] Rhs rhs)
+  {
+    std::abort();// STUB(#5)
+  }
+
+  /// @brief Divides two expressions; either may be a number.
+  /// @param lhs The numerator.
+  /// @param rhs The denominator.
+  /// @return The quotient; an exact fraction if both are exact numbers.
+  /// @throws expression_error if `rhs` is the constant 0, or for another
+  /// mistake, as listed for the class.
+  template<class Lhs, class Rhs>
+    requires detail::symbolic_arguments<Lhs, Rhs>
+  [[nodiscard]] friend constexpr Expr operator/([[maybe_unused]] Lhs lhs, [[maybe_unused]] Rhs rhs)
+  {
+    std::abort();// STUB(#5)
+  }
+};
+
+}// namespace fluxion
+
+#endif

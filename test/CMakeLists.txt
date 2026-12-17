@@ -45,6 +45,7 @@ fluxion_add_test(
 fluxion_add_test(
   constexpr_tests
   SOURCES
+  fluxion/function_constexpr_tests.cpp
   fluxion/number_constexpr_tests.cpp
   build_rules/constexpr_steps_constexpr_tests.cpp
   LIBRARIES
@@ -55,6 +56,7 @@ fluxion_add_test(
 fluxion_add_test(
   relaxed_constexpr_tests
   SOURCES
+  fluxion/function_constexpr_tests.cpp
   fluxion/number_constexpr_tests.cpp
   build_rules/constexpr_steps_constexpr_tests.cpp
   LIBRARIES

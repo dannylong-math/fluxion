@@ -23,3 +23,32 @@ function(fluxion_add_example name)
 endfunction()
 
 fluxion_add_example(number_example SOURCES number_example.cpp LIBRARIES fluxion::fluxion)
+
+fluxion_add_example(
+  scalar_function_example
+  SOURCES
+  scalar_function_example.cpp
+  LIBRARIES
+  fluxion::fluxion
+  STUBBED)
+fluxion_add_example(
+  derivative_example
+  SOURCES
+  derivative_example.cpp
+  LIBRARIES
+  fluxion::fluxion
+  STUBBED)
+fluxion_add_example(
+  math_functions_example
+  SOURCES
+  math_functions_example.cpp
+  LIBRARIES
+  fluxion::fluxion
+  STUBBED)
+fluxion_add_example(
+  print_example
+  SOURCES
+  print_example.cpp
+  LIBRARIES
+  fluxion::fluxion
+  STUBBED)
