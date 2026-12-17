@@ -42,20 +42,39 @@ namespace detail {
 /// So `x / x` is 1, even where x is 0 at run time, and the last digits of a
 /// result can differ from those of the formula as written.
 ///
+/// **Constants** are expressions without variables. Arithmetic on numbers gives
+/// a number at once, so `Expr{ 1 } / 3` is the fraction 1/3. A math function of
+/// a number stays a formula, unless its result is exact, as for `exp(Expr{ 0 })`.
+/// So `exp(Expr{ 2 })` is computed in the number type of the call, and a
+/// `long double` gets all its digits. Such a formula may have up to 64 parts
+/// after simplification: numbers, operations and functions, where equal parts
+/// count once. `exp(sqrt(Expr{ 2 }))` has 3. An expression with variables has no
+/// limit.
+///
 /// **Mistakes** throw `expression_error`, which is a compile error when the
 /// expression is part of a `function`:
 /// - dividing by an expression that is the constant 0, also after
 ///   simplification, as in `1 / (x - x)`
-/// - a math function of a constant outside its real domain, as in `sqrt(Expr{ -1 })`
-/// - a constant, written or computed, that is infinite or not a number, or
+/// - a math function of a number outside its real domain, as in `sqrt(Expr{ -1 })`
+/// - a number, written or computed, that is infinite or not a number, or
 ///   whose exact value overflows (see `Number`)
+/// - a constant with more than 64 parts
 /// - combining variables that belong to different functions
 ///
-/// Values at run time never throw: there, `1 / x` with x = 0 is infinite.
+/// Values at run time never throw: there, `1 / x` with x = 0 is infinite. The
+/// same holds for a constant that stays a formula, because it has no value
+/// before the call: `exp(Expr{ 1000 })` is infinite in `double`, and
+/// `log(1 - exp(Expr{ 2 }))` is NaN.
 ///
-/// An `Expr` is a small handle and cheap to copy. It owns nothing: an
-/// expression with variables is valid only while the lambda that received them
-/// runs. Constants are always valid.
+/// **Lifetime.** An `Expr` is trivially copyable and never allocates memory for
+/// itself. A constant contains its whole formula, so it is always valid: as a
+/// `constexpr` variable at namespace scope, inside a lambda and at run time. An
+/// expression with variables refers to the formula that is being built, and is
+/// valid only while the lambda that received the variables runs.
+///
+/// The room for a constant makes an `Expr` up to a few kilobytes large. That
+/// costs nothing when a `function` is called with numbers, because no `Expr` is
+/// left then.
 ///
 /// @code
 /// constexpr auto area = function([](Expr width, Expr height) {
@@ -97,6 +116,7 @@ public:
   /// @brief Negates an expression.
   /// @param operand The expression.
   /// @return The negated expression.
+  /// @throws expression_error for a mistake, as listed for the class.
   [[nodiscard]] friend constexpr Expr operator-([[maybe_unused]] Expr operand)
   {
     std::abort();// STUB(#5)

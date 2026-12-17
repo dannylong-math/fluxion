@@ -8,6 +8,7 @@
 #include <fluxion/number.hpp>
 
 #include <concepts>
+#include <cstddef>
 #include <cstdlib>
 #include <type_traits>
 #include <utility>
@@ -52,16 +53,64 @@ namespace detail {
     typename EvaluationType<Args...>;
   } && evaluation_number<EvaluationType<Args...>> && (converts_to_number<Args, EvaluationType<Args...>> && ...);
 
-  /// @brief The symbol that a lambda receives for an argument of type `Arg`.
-  ///
-  /// It depends on `Arg` although the result never differs: Clang 22 checks an
-  /// alias that ignores its parameter only once, for any number of arguments.
-  template<class Arg> using Symbol = std::conditional_t<std::is_void_v<Arg>, void, Expr>;
+  /// @brief A type that a parameter of a lambda may have.
+  template<class T>
+  concept symbolic_parameter = std::same_as<T, Expr> || std::same_as<T, const Expr &>;
 
-  /// @brief A lambda that takes one symbol for each of `Args` and returns an expression or a number.
-  template<class Lambda, class... Args>
-  concept formula_of = std::invocable<const Lambda &, Symbol<Args>...>
-                       && expression_like<std::remove_cvref_t<std::invoke_result_t<const Lambda &, Symbol<Args>...>>>;
+  /// @brief The parameters and the result of a call operator; only defined if it is `const` or `static`.
+  ///
+  /// @code
+  /// const auto lambda = [](Expr x) { return 2 * x; };
+  /// using Lambda = Signature<decltype(&decltype(lambda)::operator())>;
+  /// static_assert(Lambda::size == 1);
+  /// @endcode
+  ///
+  /// @tparam Call The type of a pointer to the call operator.
+  template<class Call> struct Signature;
+
+  /// @brief The signature of a `static` lambda.
+  ///
+  /// @code
+  /// const auto lambda = [](Expr x) static { return 2 * x; };
+  /// @endcode
+  template<class Return, class... Parameters, bool Noexcept>
+  struct Signature<Return (*)(Parameters...) noexcept(Noexcept)>
+  {
+    static constexpr std::size_t size = sizeof...(Parameters);///< number of parameters
+    static constexpr bool symbolic = (symbolic_parameter<Parameters> && ...);///< whether all take symbols
+    using Result = std::remove_cvref_t<Return>;///< what the lambda returns
+  };
+
+  /// @brief The signature of any other lambda that is not `mutable`.
+  ///
+  /// @code
+  /// const auto lambda = [](Expr x) { return 2 * x; };
+  /// @endcode
+  template<class Lambda, class Return, class... Parameters, bool Noexcept>
+  struct Signature<Return (Lambda::*)(Parameters...) const noexcept(Noexcept)> : Signature<Return (*)(Parameters...)>
+  {
+  };
+
+  /// @brief A lambda without captures.
+  template<class Lambda>
+  concept captureless = std::is_empty_v<Lambda> && std::default_initializable<Lambda>;
+
+  /// @brief A lambda with one written-out list of parameters, so not a generic, variadic or `mutable` one.
+  template<class Lambda>
+  concept fixed_parameters = requires { typename Signature<decltype(&Lambda::operator())>::Result; };
+
+  /// @brief A lambda that takes `Count` arguments.
+  template<class Lambda, std::size_t Count>
+  concept takes_arguments = fixed_parameters<Lambda> && Signature<decltype(&Lambda::operator())>::size == Count;
+
+  /// @brief A lambda whose parameters, if it has any, are all symbols.
+  template<class Lambda>
+  concept takes_symbols = fixed_parameters<Lambda> && Signature<decltype(&Lambda::operator())>::symbolic;
+
+  /// @brief A lambda that returns an expression or a number.
+  template<class Lambda>
+  concept returns_formula =
+    fixed_parameters<Lambda> && expression_like<typename Signature<decltype(&Lambda::operator())>::Result>;
 
 }// namespace detail
 
@@ -83,9 +132,20 @@ namespace detail {
 /// @tparam Lambda The type of the lambda, which has no captures.
 template<class Lambda> class Function
 {
-  static_assert(std::is_empty_v<Lambda> && std::default_initializable<Lambda>,
+  static_assert(detail::captureless<Lambda>,
     "fluxion::function: the lambda must not capture anything. Pass values that are known at run time as arguments, and "
     "declare constants and other functions at namespace scope or as static constexpr.");
+  static_assert(detail::fixed_parameters<Lambda>,
+    "fluxion::function: write out the parameters of the lambda, as in [](Expr x, Expr y). It must not have parameters "
+    "of type auto or a variable number of them, and must not be mutable.");
+  // The checks below are only for a lambda that passes the one above, so that each mistake gives one message
+  static_assert(!detail::takes_arguments<Lambda, 0>,
+    "fluxion::function: the lambda has no parameters, so it is a constant. Declare it as one: constexpr Expr name = "
+    "...;");
+  static_assert(!detail::fixed_parameters<Lambda> || detail::takes_symbols<Lambda>,
+    "fluxion::function: every parameter of the lambda must be an Expr. The number type is chosen by the call.");
+  static_assert(!detail::fixed_parameters<Lambda> || detail::returns_formula<Lambda>,
+    "fluxion::function: the lambda must return an Expr or a number, which is an integer, a float or a double.");
 
 public:
   /// @brief Stores the lambda without calling it.
@@ -111,7 +171,7 @@ public:
   /// @param args One number for each parameter of the lambda.
   /// @return The value, in the type it was computed in.
   template<class... Args>
-    requires detail::numeric_arguments<Args...> && detail::formula_of<Lambda, Args...>
+    requires detail::numeric_arguments<Args...> && detail::takes_arguments<Lambda, sizeof...(Args)>
   [[nodiscard]] constexpr detail::EvaluationType<Args...> operator()([[maybe_unused]] Args... args) const
   {
     static_cast<void>(lambda_);
@@ -126,14 +186,16 @@ public:
   /// number, another formula or repeated: if `f` returns `diff(x * y, x)`,
   /// then `f(z, z)` is `z`.
   ///
-  /// With numbers only, the call evaluates instead. Write `f(Expr{ 2 })` to get
-  /// an exact expression.
+  /// With numbers only, the call evaluates instead. `f(Expr{ 2 })` is a constant
+  /// expression, with the lifetime and the size limit that `Expr` describes. If
+  /// it is too large, make one of the values a parameter of the lambda.
   /// @param args One expression or number for each parameter of the lambda, at least one an `Expr`.
-  /// @return The expression, which belongs to the function whose variables are in `args`.
+  /// @return The expression, which belongs to the function whose variables are
+  /// in `args`, or a constant if there are none.
   /// @throws expression_error if the arguments belong to different functions,
   /// or if inserting them makes a mistake, as listed for `Expr`.
   template<class... Args>
-    requires detail::symbolic_arguments<Args...> && detail::formula_of<Lambda, Args...>
+    requires detail::symbolic_arguments<Args...> && detail::takes_arguments<Lambda, sizeof...(Args)>
   [[nodiscard]] constexpr Expr operator()([[maybe_unused]] Args... args) const
   {
     static_cast<void>(lambda_);
@@ -149,10 +211,21 @@ private:
 /// The lambda takes its variables as `Expr` and returns an `Expr` or a number,
 /// which makes a constant function: `[](Expr x) { return 2; }` gives 2.0 when
 /// called with a `double`, and the exact constant 2 when called with symbols.
-/// It must not capture anything, which is a compile error; it can use
-/// constants and other functions that are declared at namespace scope or as
-/// `static constexpr`. It runs while compiling, when the function is called,
-/// and not here.
+/// It runs while compiling, when the function is called, and not here.
+///
+/// A lambda that breaks one of these rules does not compile, with a message that
+/// says which:
+/// - It captures nothing. It can use constants and other functions that are
+///   declared at namespace scope or as `static constexpr`.
+/// - Its parameters are written out, each with its type. A generic lambda, as
+///   in `[](auto x)`, and one with a variable number of parameters are rejected,
+///   because their parameters are not known before a call.
+/// - It has at least one parameter, because the number type of a call comes
+///   from its arguments. A formula without parameters is a constant, such as
+///   `constexpr Expr root = sqrt(Expr{ 2 });`.
+/// - It is not `mutable`.
+///
+/// Default arguments are ignored: a call passes every argument.
 ///
 /// @code
 /// constexpr auto volume = function([](Expr radius, Expr height) { return 3.14159 * radius * radius * height; });

@@ -1,0 +1,40 @@
+#include <boost/ut.hpp>
+
+#include <fluxion/expr.hpp>
+#include <fluxion/function.hpp>
+#include <fluxion/print.hpp>
+
+#include <string_view>
+
+#include "../static_expect.hpp"
+
+// These tests check which calls compile, without making one.
+namespace print_tests {
+using fluxion::Expr;
+
+constexpr auto product = fluxion::function([](Expr lhs, Expr rhs) { return lhs * rhs; });
+using Product = decltype(product);
+
+template<class... Args>
+concept printable = requires(const Args &...args) { fluxion::to_string(args...); };
+}// namespace print_tests
+
+namespace {
+using namespace boost::ut;
+using namespace print_tests;
+
+const suite<"print_constexpr"> print_constexpr_suite = [] {
+  tag("fn:fluxion::to_string") / "a function prints without names or with one for each parameter"_test = [] {
+    STATIC_EXPECT(printable<Product>);
+    STATIC_EXPECT(printable<Product, const char *, std::string_view>);
+    STATIC_EXPECT(!printable<Product, const char *>);
+    STATIC_EXPECT(!printable<Product, const char *, const char *, const char *>);
+    STATIC_EXPECT(!printable<Product, int, int>);
+  };
+
+  tag("fn:fluxion::to_string") / "an expression takes no names"_test = [] {
+    STATIC_EXPECT(printable<Expr>);
+    STATIC_EXPECT(!printable<Expr, const char *>);
+  };
+};
+}// namespace

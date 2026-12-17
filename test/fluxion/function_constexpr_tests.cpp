@@ -19,7 +19,6 @@ using fluxion::Number;
 
 constexpr auto product = fluxion::function([](Expr lhs, Expr rhs) { return lhs * rhs; });
 constexpr auto constant = fluxion::function([](Expr) { return 2; });
-constexpr auto text = fluxion::function([](Expr) { return std::string_view{ "no formula" }; });
 
 template<class Function, class... Args> constexpr bool rejects = !std::invocable<const Function &, Args...>;
 
@@ -28,6 +27,21 @@ constexpr bool gives = std::same_as<std::invoke_result_t<const Function &, Args.
 
 using Product = decltype(product);
 using Constant = decltype(constant);
+
+// Lambdas, for the rules that function() checks
+constexpr auto valid = [](Expr x, const Expr &y) { return x * y; };
+constexpr auto static_call = [](Expr x) static noexcept { return x; };
+constexpr auto with_default = [](Expr x, Expr = Expr{}) { return x; };
+constexpr auto capturing = [factor = 2](Expr x) { return factor * x; };
+constexpr auto generic = [](auto x) { return x; };
+constexpr auto variadic = [](std::same_as<Expr> auto... terms) { return (terms + ...); };
+constexpr auto changing = [](Expr x) mutable { return x; };
+constexpr auto no_parameters = [] { return Expr{ 1 } / 3; };
+constexpr auto takes_double = [](double x) { return x; };
+constexpr auto returns_text = [](Expr) { return std::string_view{ "no formula" }; };
+constexpr auto returns_nothing = [](Expr) {};
+
+using WithDefault = decltype(fluxion::function(with_default));
 }// namespace function_tests
 
 namespace {
@@ -81,7 +95,49 @@ const suite<"function_constexpr_arguments"> function_arguments_suite = [] {
   tag("fn:fluxion::Function::operator()") / "a lambda returns an expression or a number"_test = [] {
     STATIC_EXPECT(gives<float, Constant, float>);
     STATIC_EXPECT(gives<Expr, Constant, Expr>);
-    STATIC_EXPECT(rejects<decltype(text), double>);
+  };
+};
+
+// Breaking a rule is a static_assert in Function, so the tests check its condition
+const suite<"function_constexpr_rules"> function_rules_suite = [] {
+  using namespace fluxion::detail;
+
+  tag("fn:fluxion::function") / "a lambda over expressions is a formula"_test = [] {
+    STATIC_EXPECT(captureless<decltype(valid)>);
+    STATIC_EXPECT(takes_arguments<decltype(valid), 2>);
+    STATIC_EXPECT(takes_symbols<decltype(valid)>);
+    STATIC_EXPECT(returns_formula<decltype(valid)>);
+    STATIC_EXPECT(takes_arguments<decltype(static_call), 1>);
+    STATIC_EXPECT(takes_symbols<decltype(static_call)>);
+    STATIC_EXPECT(returns_formula<decltype(static_call)>);
+  };
+
+  tag("fn:fluxion::function") / "captures are rejected"_test = [] { STATIC_EXPECT(!captureless<decltype(capturing)>); };
+
+  tag("fn:fluxion::function") / "the parameters have to be written out"_test = [] {
+    STATIC_EXPECT(!fixed_parameters<decltype(generic)>);
+    STATIC_EXPECT(!fixed_parameters<decltype(variadic)>);
+    STATIC_EXPECT(!fixed_parameters<decltype(changing)>);
+  };
+};
+
+const suite<"function_constexpr_signature"> function_signature_suite = [] {
+  using namespace fluxion::detail;
+
+  tag("fn:fluxion::function") / "a lambda without parameters is recognized"_test = [] {
+    STATIC_EXPECT(takes_arguments<decltype(no_parameters), 0>);
+    STATIC_EXPECT(!takes_arguments<decltype(valid), 0>);
+  };
+
+  tag("fn:fluxion::function") / "other parameters and results are rejected"_test = [] {
+    STATIC_EXPECT(!takes_symbols<decltype(takes_double)>);
+    STATIC_EXPECT(!returns_formula<decltype(returns_text)>);
+    STATIC_EXPECT(!returns_formula<decltype(returns_nothing)>);
+  };
+
+  tag("fn:fluxion::Function::operator()") / "a default argument is not used"_test = [] {
+    STATIC_EXPECT(rejects<WithDefault, double>);
+    STATIC_EXPECT(gives<double, WithDefault, double, double>);
   };
 };
 }// namespace

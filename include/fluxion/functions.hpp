@@ -8,13 +8,16 @@
 /// found by the type of their argument: `exp(-x)`. A call with only numbers,
 /// such as `exp(2.0)`, is the one from `<cmath>`: it gives a `double`, and may
 /// not compile in a formula, because that is evaluated while compiling.
-/// `exp(Expr{ 2 })` stays symbolic and is computed in the number type of the
-/// call.
+/// `exp(Expr{ 2 })` is a constant that is computed in the number type of the
+/// call; `Expr` describes how long constants are valid and how large they can be.
 ///
 /// All functions are real functions, with angles in radians. They are
 /// simplified as such: `log(exp(x))` is `x`. At run time, an argument outside
-/// the domain gives what the function of the number type gives, such as NaN. A
-/// constant outside the domain throws `expression_error`.
+/// the domain gives what the function of the number type gives, such as NaN.
+///
+/// The functions throw `expression_error` for the mistakes listed for `Expr`,
+/// such as a number outside the domain. They do not check a constant that is
+/// itself a formula, such as `1 - exp(Expr{ 2 })`.
 
 #include <fluxion/expr.hpp>
 
@@ -31,7 +34,7 @@ namespace fluxion {
 ///
 /// @param x The argument, 0 or greater.
 /// @return The square root, 0 or greater.
-/// @throws expression_error if `x` is a negative constant.
+/// @throws expression_error if `x` is a negative number.
 [[nodiscard]] constexpr Expr sqrt([[maybe_unused]] Expr x)
 {
   std::abort();// STUB(#8)
@@ -43,6 +46,12 @@ namespace fluxion {
 /// because C++ computes `1 / 3` as the integer 0. As in `<cmath>`, a negative
 /// base with an exponent that is not an integer gives NaN at run time.
 ///
+/// A number to the power of an exact integer is computed at once, like the
+/// product it stands for: `pow(Expr{ 2 }, 10)` is the exact 1024. An exact power
+/// that overflows is a mistake, and is never rounded to a `double` instead: write
+/// `pow(Expr{ 10.0 }, 30)` for a `double`. With any other exponent the power
+/// stays a formula, as in `pow(2, Expr{ 1 } / 3)`.
+///
 /// @code
 /// constexpr auto cube = function([](Expr x) { return pow(x, 3); });
 /// const double result = cube(2.0);  // 8.0
@@ -51,8 +60,11 @@ namespace fluxion {
 /// @param base The base: an expression, or a number if the exponent is an expression.
 /// @param exponent The exponent: a number or an expression.
 /// @return `base` to the power of `exponent`.
-/// @throws expression_error if both are constants and the base is 0 with a
-/// negative exponent, or negative with an exponent that is not an integer.
+/// @throws expression_error if both are numbers and the base is 0 with a
+/// negative exponent, or negative with an exponent that is not an integer; if
+/// the power is computed at once and its exact value overflows, as in
+/// `pow(Expr{ 10 }, 30)`, or its `double` value is infinite; or for another
+/// mistake, as listed for `Expr`.
 template<class Base, class Exponent>
   requires detail::symbolic_arguments<Base, Exponent>
 [[nodiscard]] constexpr Expr pow([[maybe_unused]] Base base, [[maybe_unused]] Exponent exponent)
@@ -83,7 +95,7 @@ template<class Base, class Exponent>
 ///
 /// @param x The argument, greater than 0.
 /// @return The logarithm to base e.
-/// @throws expression_error if `x` is a constant that is 0 or negative.
+/// @throws expression_error if `x` is a number that is 0 or negative.
 [[nodiscard]] constexpr Expr log([[maybe_unused]] Expr x)
 {
   std::abort();// STUB(#8)
@@ -101,7 +113,7 @@ template<class Base, class Exponent>
 ///
 /// @param x The argument, 0 or greater.
 /// @return The product; 0 for x = 0.
-/// @throws expression_error if `x` is a negative constant.
+/// @throws expression_error if `x` is a negative number.
 [[nodiscard]] constexpr Expr xlogx([[maybe_unused]] Expr x)
 {
   std::abort();// STUB(#8)
@@ -158,7 +170,7 @@ template<class Base, class Exponent>
 ///
 /// @param x The sine, from -1 to 1.
 /// @return The angle in radians, from -pi/2 to pi/2.
-/// @throws expression_error if `x` is a constant outside -1 to 1.
+/// @throws expression_error if `x` is a number outside -1 to 1.
 [[nodiscard]] constexpr Expr asin([[maybe_unused]] Expr x)
 {
   std::abort();// STUB(#8)
@@ -173,7 +185,7 @@ template<class Base, class Exponent>
 ///
 /// @param x The cosine, from -1 to 1.
 /// @return The angle in radians, from 0 to pi.
-/// @throws expression_error if `x` is a constant outside -1 to 1.
+/// @throws expression_error if `x` is a number outside -1 to 1.
 [[nodiscard]] constexpr Expr acos([[maybe_unused]] Expr x)
 {
   std::abort();// STUB(#8)

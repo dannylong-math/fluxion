@@ -22,7 +22,7 @@ namespace fluxion {
 /// const double result = slope(3.0, 5.0);  // 30.0
 /// @endcode
 ///
-/// @param expression The expression to differentiate.
+/// @param expression The expression to differentiate. A number is accepted too; its derivative is 0.
 /// @param variable The variable: a parameter of the lambda in which `diff` is called.
 /// Inside a function that is called with symbols it is still that function's
 /// own parameter, so a derivative can be composed with any argument.
@@ -30,7 +30,7 @@ namespace fluxion {
 /// @throws expression_error if `variable` is not a variable, such as `2 * y` or
 /// `Expr{ 2 }`, if it belongs to another function than `expression`, or if the
 /// derivative contains a mistake, as listed for `Expr`.
-[[nodiscard]] constexpr Expr diff(Expr expression, Expr variable)
+template<expression_like Expression> [[nodiscard]] constexpr Expr diff(Expression expression, Expr variable)
 {
   static_cast<void>(std::pair{ expression, variable });
   std::abort();// STUB(#10)
