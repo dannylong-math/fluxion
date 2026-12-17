@@ -23,7 +23,8 @@ namespace fluxion {
 /// @endcode
 ///
 /// @param expression The expression to differentiate. A number is accepted too; its derivative is 0.
-/// @param variable The variable: a parameter of the lambda in which `diff` is called.
+/// @param variable The variable: a parameter of the lambda in which `diff` is called,
+/// not changed before, as by `x += 1`.
 /// Inside a function that is called with symbols it is still that function's
 /// own parameter, so a derivative can be composed with any argument.
 /// @return The derivative; 0 if `expression` does not depend on `variable`.

@@ -40,11 +40,33 @@ namespace fluxion {
   std::abort();// STUB(#8)
 }
 
+/// @brief Cube root, also of a negative number.
+///
+/// This is not the same as `pow(x, Expr{ 1 } / 3)`, which is NaN for a negative x.
+/// Fluxion replaces neither by the other, also not inside a larger power such as
+/// `pow(cbrt(x), 2)`, unless it knows that x is not negative.
+///
+/// `cbrt(pow(x, 3))` and `pow(cbrt(x), 3)` are `x`. The derivative is
+/// `1 / (3 * pow(cbrt(x), 2))`, which is infinite at x = 0.
+///
+/// @code
+/// constexpr auto root = function([](Expr x) { return cbrt(x); });
+/// const double result = root(-8.0);  // -2.0
+/// @endcode
+///
+/// @param x The argument, any real number.
+/// @return The real cube root, with the sign of `x`.
+[[nodiscard]] constexpr Expr cbrt([[maybe_unused]] Expr x)
+{
+  std::abort();// STUB(#8)
+}
+
 /// @brief Raises an expression to a power.
 ///
 /// `x^0` is 1, also for x = 0. Write a fractional exponent as `Expr{ 1 } / 3`,
 /// because C++ computes `1 / 3` as the integer 0. As in `<cmath>`, a negative
-/// base with an exponent that is not an integer gives NaN at run time.
+/// base with an exponent that is not an integer gives NaN at run time. Use `cbrt`
+/// for the cube root of a number that can be negative.
 ///
 /// A number to the power of an exact integer is computed at once, like the
 /// product it stands for: `pow(Expr{ 2 }, 10)` is the exact 1024. An exact power
@@ -86,6 +108,27 @@ template<class Base, class Exponent>
   std::abort();// STUB(#8)
 }
 
+/// @brief The exponential function minus 1, accurate also for x near 0.
+///
+/// There, `exp(x) - 1` loses digits, because `exp(x)` is rounded to a number near 1.
+/// Fluxion keeps the accuracy: it never rewrites `expm1(x)` to `exp(x) - 1`. The
+/// opposite does not happen either, so write `expm1(x)` where x can be small.
+///
+/// `expm1(log1p(x))` is not simplified to `x`, because it is NaN for x < -1. The
+/// opposite, `log1p(expm1(x))`, is `x`.
+///
+/// @code
+/// constexpr auto growth = function([](Expr rate) { return expm1(rate); });
+/// const double result = growth(1.0e-20);  // 1.0e-20, where exp(rate) - 1 gives 0.0
+/// @endcode
+///
+/// @param x The exponent.
+/// @return The exponential minus 1.
+[[nodiscard]] constexpr Expr expm1([[maybe_unused]] Expr x)
+{
+  std::abort();// STUB(#8)
+}
+
 /// @brief Natural logarithm.
 ///
 /// @code
@@ -97,6 +140,28 @@ template<class Base, class Exponent>
 /// @return The logarithm to base e.
 /// @throws expression_error if `x` is a number that is 0 or negative.
 [[nodiscard]] constexpr Expr log([[maybe_unused]] Expr x)
+{
+  std::abort();// STUB(#8)
+}
+
+/// @brief Natural logarithm of 1 + x, accurate also for x near 0.
+///
+/// There, `log(1 + x)` loses digits, because `1 + x` is rounded to a number near 1.
+/// Fluxion keeps the accuracy: it never rewrites `log1p(x)` to `log(1 + x)`. The
+/// opposite does not happen either, so write `log1p(x)` where x can be small.
+///
+/// `log1p(expm1(x))` is `x`. The opposite, `expm1(log1p(x))`, is not simplified,
+/// because it is NaN for x < -1.
+///
+/// @code
+/// constexpr auto log_growth = function([](Expr growth) { return log1p(growth); });
+/// const double result = log_growth(1.0e-20);  // 1.0e-20, where log(1 + growth) gives 0.0
+/// @endcode
+///
+/// @param x The argument, greater than -1.
+/// @return The logarithm of 1 + x to base e.
+/// @throws expression_error if `x` is a number that is -1 or less.
+[[nodiscard]] constexpr Expr log1p([[maybe_unused]] Expr x)
 {
   std::abort();// STUB(#8)
 }

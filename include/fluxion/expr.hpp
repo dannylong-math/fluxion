@@ -29,13 +29,19 @@ namespace detail {
 /// @brief A symbolic expression of real variables.
 ///
 /// The parameters of a lambda given to `function()` are its variables. All
-/// other expressions are made from them and from numbers, with `+ - * /`, the
-/// math functions in `functions.hpp` and derivatives.
+/// other expressions are made from them and from numbers, with `+ - * /`,
+/// `+= -= *= /=`, the math functions in `functions.hpp` and derivatives.
 ///
 /// Numbers can be used directly, as in `2 * x` and `1 - x`. Only a constant on
 /// its own has to be written out, as in `Expr sum{ 0 }`. Integers and fractions
 /// stay exact: write `x / 3` or `Expr{ 1 } / 3`, because C++ computes `1 / 3` as
 /// the integer 0 before Fluxion sees it.
+///
+/// **Assignment.** `x += y` means `x = x + y`, and `-=`, `*=` and `/=` work alike.
+/// They change only this one `Expr`, not the expressions that were made from it
+/// before. After `x += 1`, a parameter `x` of a lambda is no longer a variable but
+/// the sum of the variable and 1, so `diff(f, x)` is then a mistake. To keep the
+/// variable, change a copy, as in `Expr shifted = x; shifted += 1;`.
 ///
 /// **Simplification.** Expressions follow the algebra of real numbers, not of
 /// floating-point numbers: terms may be reordered, collected and cancelled.
@@ -92,6 +98,19 @@ class Expr
 {
 public:
   /// @brief Creates the constant 0, for example to start a sum.
+  ///
+  /// @code
+  /// constexpr auto series = function([](Expr x) {
+  ///   Expr sum;
+  ///   Expr power{ 1 };
+  ///   for (int term = 0; term < 3; ++term) {
+  ///     power *= x;
+  ///     sum += power;
+  ///   }
+  ///   return sum;  // x + x^2 + x^3
+  /// });
+  /// const double result = series(2.0);  // 14.0
+  /// @endcode
   constexpr Expr() = default;
 
   /// @brief Creates an exact integer constant.
@@ -115,6 +134,47 @@ public:
   /// @throws expression_error if `value` is infinite or not a number.
   explicit constexpr Expr([[maybe_unused]] const Number &value)
   {
+    std::abort();// STUB(#5)
+  }
+
+  /// @brief Adds an expression or a number to this one.
+  /// @param rhs The expression to add.
+  /// @return This expression, changed.
+  /// @throws expression_error for a mistake, as listed for the class.
+  template<expression_like Rhs> constexpr Expr &operator+=([[maybe_unused]] Rhs rhs) &
+  {
+    *this = Expr{};
+    std::abort();// STUB(#5)
+  }
+
+  /// @brief Subtracts an expression or a number from this one.
+  /// @param rhs The expression to subtract.
+  /// @return This expression, changed.
+  /// @throws expression_error for a mistake, as listed for the class.
+  template<expression_like Rhs> constexpr Expr &operator-=([[maybe_unused]] Rhs rhs) &
+  {
+    *this = Expr{};
+    std::abort();// STUB(#5)
+  }
+
+  /// @brief Multiplies this expression by another one or by a number.
+  /// @param rhs The expression to multiply by.
+  /// @return This expression, changed.
+  /// @throws expression_error for a mistake, as listed for the class.
+  template<expression_like Rhs> constexpr Expr &operator*=([[maybe_unused]] Rhs rhs) &
+  {
+    *this = Expr{};
+    std::abort();// STUB(#5)
+  }
+
+  /// @brief Divides this expression by another one or by a number.
+  /// @param rhs The denominator.
+  /// @return This expression, changed.
+  /// @throws expression_error if `rhs` is the constant 0, or for another
+  /// mistake, as listed for the class.
+  template<expression_like Rhs> constexpr Expr &operator/=([[maybe_unused]] Rhs rhs) &
+  {
+    *this = Expr{};
     std::abort();// STUB(#5)
   }
 
