@@ -564,6 +564,46 @@ public:
     std::abort();// STUB(#6)
   }
 
+  /// @brief Checks whether numbers are in the domain that the formula states with `assume`.
+  ///
+  /// A call does not check its arguments, and gives an unspecified result outside
+  /// the domain, see `domain.hpp`. This checks them instead, for tests, debug builds
+  /// and data from outside the program. It checks every fact of the formula, also
+  /// those of the functions inserted into it, and a fact with an `Index` for every
+  /// value of it. A formula without facts accepts every argument.
+  ///
+  /// It takes the same arguments as a call with numbers, and computes in the same
+  /// type, see the call operator. That type must have comparisons that give a `bool`,
+  /// so check SIMD numbers one lane at a time, with their `value_type`. An equality holds
+  /// if its two sides differ by no more than the square root of the machine epsilon
+  /// of that type, relative to the larger side: `sum(x) == 1` accepts fractions
+  /// whose sum is off by rounding, but not by 1e-6 in `double`. For a class without
+  /// `std::numeric_limits`, the epsilon is that of the floating-point type that its
+  /// constants are made from.
+  ///
+  /// It computes the two sides of each fact, so it takes about as long as a call.
+  /// It throws only if the operations of the number type do. A NaN argument fails
+  /// every fact that depends on it, also one with `!=`.
+  ///
+  /// @code
+  /// constexpr auto root = function([](Expr x) {
+  ///   assume(x >= 0);
+  ///   return sqrt(x);
+  /// });
+  /// const bool valid = root.in_domain(-1.0);  // false
+  /// @endcode
+  ///
+  /// @param args One number for each parameter of the lambda that is not an `Index`.
+  /// @return Whether every fact holds for them.
+  template<class... Args>
+    requires detail::numeric_arguments<Args...> && std::invocable<const Function &, Args...>
+             && std::totally_ordered<detail::EvaluationType<Args...>>
+  [[nodiscard]] constexpr bool in_domain([[maybe_unused]] Args... args) const
+  {
+    static_cast<void>(lambda_);
+    std::abort();// STUB(#22)
+  }
+
   /// @brief Inserts expressions into the formula.
   ///
   /// The formula is built with its own variables, and then the arguments

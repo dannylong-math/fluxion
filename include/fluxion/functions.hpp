@@ -21,7 +21,15 @@
 ///
 /// When a function is called with numbers, `MathOverrides` decides which
 /// function of the number type computes each of them.
+///
+/// Some rules hold only where the sign of an argument is known, as for `cbrt`
+/// below. `domain.hpp` describes how Fluxion knows it: from the facts that `assume`
+/// states, from the numbers and tables in the argument, and from its operations.
+///
+/// `select`, `min`, `max` and `abs` choose between formulas, by a `Condition` from
+/// `domain.hpp`. Their derivatives are taken branch by branch, see `select`.
 
+#include <fluxion/domain.hpp>
 #include <fluxion/expr.hpp>
 
 #include <cstdlib>
@@ -83,7 +91,8 @@ template<class T> struct SinCos
 ///   `sin` and `cos`. Without it, `sin` and `cos` are called one by one.
 /// - `select(condition, a, b)`, which returns `a` where the condition holds and
 ///   `b` elsewhere. The condition is what a comparison of two `T` returns. Both
-///   values are already computed. Without it, `condition ? a : b` is used, so
+///   values are already computed. `select`, `min`, `max`, `abs` and `xlogx` of
+///   expressions use it. Without it, `condition ? a : b` is used, so
 ///   only a type whose comparisons do not give a `bool`, such as a SIMD type,
 ///   needs it. `<fluxion/simd.hpp>` has it for `std::experimental::simd`.
 ///
@@ -104,6 +113,8 @@ template<class T> struct SinCos
 ///   `unroll` turns into whole numbers: they count as exact integers.
 /// - `xlogx` needs `log`, the comparison `==` and, if that does not give a `bool`,
 ///   `select`.
+/// - `select` needs the comparison of its condition, and `min`, `max` and `abs` need
+///   `<`. If the comparison does not give a `bool`, they need `select` too.
 /// - Every other function needs the one with its name. `sincos` does not stand in
 ///   for `sin` or `cos`, `pow` not for `cbrt`, `exp` not for `expm1`, and `log` not
 ///   for `log1p`.
@@ -113,8 +124,8 @@ template<class T> struct SinCos
 /// - `sqrt`, or `pow` if there is no `sqrt`, for `asin` and `acos`
 /// - `exp` for `expm1`
 /// - `log` for a power whose exponent depends on the variable
-/// - nothing more for `sqrt`, `cbrt`, `exp`, `log`, `log1p`, `xlogx`, `tan`, `atan`, `tanh`
-///   and other powers
+/// - nothing more for `sqrt`, `cbrt`, `exp`, `log`, `log1p`, `xlogx`, `tan`, `atan`, `tanh`,
+///   `select`, `min`, `max`, `abs` and other powers
 ///
 /// The same holds for a derivative of a derivative. Simplifying a formula can
 /// only remove functions from these lists, as in `log(exp(x))`, and never adds one.
@@ -450,6 +461,111 @@ template<class Base, class Exponent>
 [[nodiscard]] constexpr Expr tanh([[maybe_unused]] Expr x)
 {
   std::abort();// STUB(#8)
+}
+
+/// @brief Chooses between two formulas by a condition, as for a form that changes at a critical temperature.
+///
+/// The result is `chosen` where the condition holds and `otherwise` elsewhere. There
+/// is no branch at run time: a call computes the values it needs and then chooses
+/// with the `select` of `MathOverrides`, so the condition may differ from lane to
+/// lane of a SIMD type. Fluxion may also compute only the value that is chosen,
+/// which changes how long a call takes, but not its result. Neither value can
+/// change the other: a NaN in the one that is not chosen does not reach the result.
+///
+/// **Derivatives are taken branch by branch:** the derivative is
+/// `select(condition, derivative of chosen, derivative of otherwise)`. At the point
+/// where the condition changes, it is the derivative of the value that is chosen
+/// there, so the condition decides: with `x > 0` it is that of `otherwise` at x = 0,
+/// with `x >= 0` that of `chosen`. The jump itself adds nothing, so the derivative of
+/// a step is 0 everywhere. A NaN or infinity in the derivative of the value that is
+/// not chosen never reaches the result either.
+///
+/// A condition that the domain decides, see `assume`, leaves only one of the two
+/// formulas. To choose among more than two, nest calls.
+///
+/// @code
+/// constexpr double critical = 190.56;
+/// constexpr auto alpha = function([](Expr t) {
+///   return select(t > critical, exp(1 - t / critical), pow(2 - sqrt(t / critical), 2));
+/// });
+/// const double result = alpha(300.0);  // the first formula
+/// @endcode
+///
+/// @param condition The comparison that decides, from expressions of the same function.
+/// @param chosen The value where the condition holds: an expression or a number.
+/// @param otherwise The value elsewhere: an expression or a number.
+/// @return The chosen value.
+/// @throws expression_error if the condition and the values belong to different
+/// functions, or for another mistake, as listed for `Expr`.
+template<expression_like Chosen, expression_like Otherwise>
+[[nodiscard]] constexpr Expr
+  select([[maybe_unused]] Condition condition, [[maybe_unused]] Chosen chosen, [[maybe_unused]] Otherwise otherwise)
+{
+  std::abort();// STUB(#29)
+}
+
+/// @brief The smaller of two expressions.
+///
+/// The derivative is that of the smaller one. Where both are equal, it is the
+/// mean of both derivatives, so that it does not depend on the order of the
+/// arguments: `min(x, -x)` has the derivative 0 at x = 0. If an argument is NaN at
+/// run time, the result is NaN or the other argument. A domain that decides which
+/// one is smaller, see `assume`, leaves only that one.
+///
+/// @code
+/// constexpr auto lower = function([](Expr x, Expr y) { return min(x, y); });
+/// const double result = lower(1.0, 2.0);  // 1.0
+/// @endcode
+///
+/// @param lhs One expression; a number if `rhs` is an expression.
+/// @param rhs The other expression; a number if `lhs` is an expression.
+/// @return The smaller one.
+/// @throws expression_error if the expressions belong to different functions.
+template<class Lhs, class Rhs>
+  requires detail::symbolic_arguments<Lhs, Rhs>
+[[nodiscard]] constexpr Expr min([[maybe_unused]] Lhs lhs, [[maybe_unused]] Rhs rhs)
+{
+  std::abort();// STUB(#29)
+}
+
+/// @brief The larger of two expressions.
+///
+/// The derivative is that of the larger one, and the mean of both where they are
+/// equal, as for `min`. If an argument is NaN at run time, the result is NaN or the
+/// other argument.
+///
+/// @code
+/// constexpr auto clipped = function([](Expr x) { return max(x, 0); });
+/// const double result = clipped(-2.0);  // 0.0
+/// @endcode
+///
+/// @param lhs One expression; a number if `rhs` is an expression.
+/// @param rhs The other expression; a number if `lhs` is an expression.
+/// @return The larger one.
+/// @throws expression_error if the expressions belong to different functions.
+template<class Lhs, class Rhs>
+  requires detail::symbolic_arguments<Lhs, Rhs>
+[[nodiscard]] constexpr Expr max([[maybe_unused]] Lhs lhs, [[maybe_unused]] Rhs rhs)
+{
+  std::abort();// STUB(#29)
+}
+
+/// @brief Absolute value.
+///
+/// It is `max(x, -x)`, so its derivative is -1 or 1, and 0 at x = 0. Where the sign
+/// of `x` is known, see `assume`, it is `x` or `-x`. The sign of the result for
+/// x = -0.0 is not specified.
+///
+/// @code
+/// constexpr auto size = function([](Expr x) { return abs(x); });
+/// const double result = size(-2.0);  // 2.0
+/// @endcode
+///
+/// @param x The argument.
+/// @return The absolute value, 0 or greater.
+[[nodiscard]] constexpr Expr abs([[maybe_unused]] Expr x)
+{
+  std::abort();// STUB(#29)
 }
 
 }// namespace fluxion
