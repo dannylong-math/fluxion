@@ -542,8 +542,9 @@ public:
   ///
   /// The formula is built and simplified while compiling, so a mistake in it is
   /// a compile error. At run time only its arithmetic is left: nothing is
-  /// allocated, and the arguments are not checked. Values outside the domain of
-  /// the formula give infinity or NaN, as in `<cmath>`.
+  /// allocated, and the arguments are not checked. Outside the domain that the
+  /// formula states with `assume`, the result is unspecified, see `domain.hpp`;
+  /// `in_domain` checks the arguments.
   ///
   /// The call does not compile if it needs more scratch memory than the options
   /// allow, or if the number type lacks a function that the formula needs.
@@ -568,9 +569,10 @@ public:
   ///
   /// A call does not check its arguments, and gives an unspecified result outside
   /// the domain, see `domain.hpp`. This checks them instead, for tests, debug builds
-  /// and data from outside the program. It checks every fact of the formula, also
-  /// those of the functions inserted into it, and a fact with an `Index` for every
-  /// value of it. A formula without facts accepts every argument.
+  /// and data from outside the program. It checks every fact of the formula where
+  /// it applies, see `assume`: also those of the functions inserted into it, one in
+  /// a value of `select` only where that value is chosen, and one with an `Index`
+  /// for every value of it. A formula without facts accepts every argument.
   ///
   /// It takes the same arguments as a call with numbers, and computes in the same
   /// type, see the call operator. That type must have comparisons that give a `bool`,

@@ -13,7 +13,9 @@
 ///
 /// All functions are real functions, with angles in radians. They are
 /// simplified as such: `log(exp(x))` is `x`. At run time, an argument outside
-/// the domain gives what the function of the number type gives, such as NaN.
+/// the real domain of a function, such as -1 for `log`, gives what the function
+/// of the number type gives, such as NaN. Facts that `assume` states make the
+/// domain of a formula smaller; `domain.hpp` says what happens outside of it.
 ///
 /// The functions throw `expression_error` for the mistakes listed for `Expr`,
 /// such as a number outside the domain. They do not check a constant that is
@@ -480,8 +482,10 @@ template<class Base, class Exponent>
 /// a step is 0 everywhere. A NaN or infinity in the derivative of the value that is
 /// not chosen never reaches the result either.
 ///
-/// A condition that the domain decides, see `assume`, leaves only one of the two
-/// formulas. To choose among more than two, nest calls.
+/// A condition that the domain decides leaves only one of the two formulas. The
+/// facts of a function inserted into one of them apply only where it is chosen,
+/// and so do not decide the condition, see `assume`. To choose among more than
+/// two, nest calls.
 ///
 /// @code
 /// constexpr double critical = 190.56;
@@ -509,8 +513,8 @@ template<expression_like Chosen, expression_like Otherwise>
 /// The derivative is that of the smaller one. Where both are equal, it is the
 /// mean of both derivatives, so that it does not depend on the order of the
 /// arguments: `min(x, -x)` has the derivative 0 at x = 0. If an argument is NaN at
-/// run time, the result is NaN or the other argument. A domain that decides which
-/// one is smaller, see `assume`, leaves only that one.
+/// run time, the result is NaN or the other argument. A domain in which one is
+/// always strictly smaller leaves only that one, see `assume`.
 ///
 /// @code
 /// constexpr auto lower = function([](Expr x, Expr y) { return min(x, y); });
@@ -532,7 +536,7 @@ template<class Lhs, class Rhs>
 ///
 /// The derivative is that of the larger one, and the mean of both where they are
 /// equal, as for `min`. If an argument is NaN at run time, the result is NaN or the
-/// other argument.
+/// other argument. A domain removes it as it removes `min`.
 ///
 /// @code
 /// constexpr auto clipped = function([](Expr x) { return max(x, 0); });
@@ -552,9 +556,9 @@ template<class Lhs, class Rhs>
 
 /// @brief Absolute value.
 ///
-/// It is `max(x, -x)`, so its derivative is -1 or 1, and 0 at x = 0. Where the sign
-/// of `x` is known, see `assume`, it is `x` or `-x`. The sign of the result for
-/// x = -0.0 is not specified.
+/// It is `max(x, -x)`, so its derivative is -1 or 1, and 0 at x = 0. Where `x` is
+/// known to be positive, or negative, it is `x` or `-x`; `x >= 0` is not enough,
+/// see `assume`. The sign of the result for x = -0.0 is not specified.
 ///
 /// @code
 /// constexpr auto size = function([](Expr x) { return abs(x); });

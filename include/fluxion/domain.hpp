@@ -12,8 +12,8 @@
 ///
 /// **What facts are for.** Some rules of algebra hold only for some signs:
 /// `sqrt(T^2)` is `T` only where `T` is not negative, and `log(T^n)` is `n*log(T)` only
-/// where `T` is positive. Fluxion applies such a rule only where it knows the sign.
-/// It works the sign of an expression out from
+/// where `T` is positive. Fluxion applies such a rule only where it knows the sign,
+/// and only if it keeps the derivatives too, see `assume`. It works the sign of an expression out from
 /// - the facts, each about the difference of the two sides of its comparison:
 ///   `assume(T > Tc)` says that `T - Tc` is positive
 /// - the numbers in the expression, and the entries of the tables: a `Table` whose
@@ -30,7 +30,9 @@
 /// `functions.hpp`. So far Fluxion tracks only signs: `assume(T > 200)` says that
 /// `T - 200` is positive, but not yet that `T` is. State `assume(T > 0)` too.
 ///
-/// **Outside the stated domain, the result of a call is unspecified.** Neither the
+/// **Outside the stated domain, the result of a call is unspecified.** The domain
+/// is the set of arguments for which every fact holds where it applies, see
+/// `assume`; inside it, `assume` says what a fact may change. Neither the
 /// call nor the formula checks the arguments, because that would cost time on
 /// every call. The result may be NaN, infinite, or a finite number that differs from
 /// the formula as written: with `assume(T > 0)`, `sqrt(T * T)` is `T`, so it gives -2
@@ -246,15 +248,36 @@ template<std::size_t Size> [[nodiscard]] constexpr Domain simplex([[maybe_unused
 /// easier to read, and lets Fluxion simplify while it builds the formula.
 ///
 /// **What it does.** The fact allows rules that hold only for some signs, as the
-/// description of this file explains, and removes a `select`, `min`, `max` or `abs`
-/// whose condition it decides. It never changes the result inside the domain by
-/// more than rounding. A call does not check it; `Function::in_domain` does.
+/// description of this file explains, and removes a `select` whose condition it
+/// decides, and a `min`, `max` or `abs` whose two values it orders strictly. Inside
+/// the domain, a fact that is an inequality never changes the result, or any of its
+/// derivatives, by more than rounding. That includes the edge of the domain, where a
+/// fact such as `x >= 0` holds with equality: there it allows only rules that keep
+/// the derivatives. So `x > 0` removes `abs(x)` and `max(x, 0)`, but `x >= 0` does
+/// not: at x = 0 their derivatives are the means of both sides, 0 and 0.5, and
+/// would become 1. `x >= 0` does remove `select(x >= 0, a, b)`, whose derivative at
+/// x = 0 is already that of `a`. A call does not check facts; `Function::in_domain` does.
+///
+/// **Equalities** are applied as if they held exactly. Where the two sides of one
+/// differ, by rounding or by up to the tolerance of `in_domain`, about 1.5e-8
+/// relative in `double`, the result can change by as much as that difference does
+/// in the formula: with `assume(simplex(x))`, a term `c * sum(x)` becomes `c`, so
+/// fractions that add up to 1 + 1e-8 change it by about 1e-8 * c. Divide the
+/// fractions by their sum before the call where that matters.
 ///
 /// **Composition.** The facts of a function carry over when it is inserted into
 /// another, as facts about the arguments: if `f` assumes `T > 0`, then `f(2 * t)`
-/// assumes `2 * t > 0` in the function that calls it. A fact that becomes a
-/// statement about numbers, as with a `Table` for a `Vec`, is checked while
-/// compiling. An equality of `double` values holds if the two sides differ by no
+/// assumes `2 * t > 0` in the function that calls it. They apply where the value of
+/// the call reaches the result. If it is used only in the values of `select`, they
+/// apply only where one of those values is chosen, at every level of nesting, and
+/// simplify only that value and its derivatives. So the condition of
+/// `select(t > 0, f(t), 0)` stays, and the result for t = -1 is 0, inside the
+/// domain. Two values of a `select` may even assume facts that contradict each
+/// other, such as two forms of a formula for each side of a temperature. `min`,
+/// `max` and `abs` use both of their values, to compare them, so the facts of both
+/// apply. The facts that the lambda itself states apply everywhere, also in a
+/// `select`. A fact that becomes a statement about numbers, as with a `Table` for a
+/// `Vec`, is checked while compiling. An equality of `double` values holds if the two sides differ by no
 /// more than the square root of the machine epsilon of `double`, relative to the
 /// larger side, because their last digits depend on rounding. So
 /// `simplex(x)` checks that the entries of a table that takes the place of `x` are
@@ -270,8 +293,9 @@ template<std::size_t Size> [[nodiscard]] constexpr Domain simplex([[maybe_unused
 ///
 /// @param fact The fact, a comparison of expressions of the function.
 /// @throws expression_error if the fact contradicts its numbers, as `assume(Expr{ -1 } > 0)`
-/// does, or another fact, as `assume(T < 0)` after `assume(T > 0)`. Fluxion reports
-/// the contradictions that it finds while it works out signs, which need not be all.
+/// does, or another fact that applies at the same place, as `assume(T < 0)` after
+/// `assume(T > 0)`. Fluxion reports the contradictions that it finds while it works
+/// out signs, which need not be all.
 /// Also for the mistakes listed for `Expr` and `Index`.
 constexpr void assume([[maybe_unused]] Condition fact)
 {

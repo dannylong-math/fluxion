@@ -18,6 +18,7 @@ namespace {
 using fluxion::Expr;
 
 constexpr double critical_temperature = 190.56;// K
+constexpr double supercritical_temperature = 400.0;// K, where only Boston and Mathias's form applies
 constexpr double acentric_factor = 0.011;
 constexpr double slope = 0.37464 + (1.54226 * acentric_factor) - (0.26992 * acentric_factor * acentric_factor);
 
@@ -25,14 +26,24 @@ constexpr double slope = 0.37464 + (1.54226 * acentric_factor) - (0.26992 * acen
 constexpr double power = 1 + (slope / 2);
 constexpr double decay = 1 - (1 / power);
 
-// Both forms are computed and one is chosen, without a branch at run time. A
-// comparison gives a condition, not a bool, so `if (reduced > 1)` would not compile.
-constexpr auto alpha = fluxion::function([](Expr temperature) {
+// Each form is meant for its side of the critical temperature, and says so
+constexpr auto soave = fluxion::function([](Expr temperature) {
   assume(temperature > 0);
-  const Expr reduced = temperature / critical_temperature;
-  const Expr soave = pow(1 + slope * (1 - sqrt(reduced)), 2);
-  const Expr boston_mathias = exp(2 * decay * (1 - pow(reduced, power)));
-  return select(reduced > 1, boston_mathias, soave);
+  assume(temperature <= critical_temperature);
+  return pow(1 + slope * (1 - sqrt(temperature / critical_temperature)), 2);
+});
+
+constexpr auto boston_mathias = fluxion::function([](Expr temperature) {
+  assume(temperature > critical_temperature);
+  return exp(2 * decay * (1 - pow(temperature / critical_temperature, power)));
+});
+
+// Both forms are computed and one is chosen, without a branch at run time. A
+// comparison gives a condition, not a bool, so `if (temperature > critical_temperature)`
+// would not compile. The facts of each form apply only where it is chosen, so
+// they do not contradict each other.
+constexpr auto alpha = fluxion::function([](Expr temperature) {
+  return select(temperature > critical_temperature, boston_mathias(temperature), soave(temperature));
 });
 
 // The derivative is taken branch by branch. At the critical temperature itself
@@ -43,8 +54,14 @@ constexpr auto alpha_slope = fluxion::function([](Expr temperature) { return dif
 
 int main()
 {
+  // A negative temperature chooses Soave's form, and is outside its domain
+  if (!alpha.in_domain(supercritical_temperature) || alpha.in_domain(-1.0)
+      || soave.in_domain(supercritical_temperature)) {
+    return EXIT_FAILURE;
+  }
+
   try {
-    for (const double temperature : { 150.0, critical_temperature, 250.0, 400.0 }) {
+    for (const double temperature : { 150.0, critical_temperature, 250.0, supercritical_temperature }) {
       std::println(
         "T = {} K: alpha = {}, d alpha/dT = {} 1/K", temperature, alpha(temperature), alpha_slope(temperature));
     }
