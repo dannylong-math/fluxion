@@ -1,6 +1,6 @@
 // Second derivatives of the attraction parameter of a mixture as numbers:
-// returned as an array of rows, and written into a column-major matrix as an
-// application with Eigen holds it. Then that matrix and one of its rows are
+// returned as an array of rows, and written into a column-major matrix as a
+// linear algebra library holds it. Then that matrix and one of its rows are
 // arguments of other functions.
 
 #include <fluxion/derivative.hpp>
@@ -52,19 +52,19 @@ int main()
   // Returned by value, row by row
   const Square rows = curvature(temperature, amounts);
 
-  // Written into the caller's matrix, without a copy
-  dense::Matrix<components, components> hessian{};
-  curvature.into(temperature, amounts, ColumnMajor{ hessian.data() });
-
-  // The same matrix as an argument
-  const double form = quadratic_form(ConstColumnMajor{ hessian.data() }, amounts);
-
-  // A row of a column-major matrix is not contiguous: its entries are a column apart
-  const fluxion::StridedView<const double, components> first_row{ &hessian(0, 0),
-    static_cast<std::size_t>(dense::Matrix<components, components>::outerStride()) };
-  const double slope = weighted_sum(first_row, amounts);
-
   try {
+    // Written into the caller's matrix, without a copy
+    dense::Matrix<components, components> hessian{};
+    curvature.into(temperature, amounts, ColumnMajor{ hessian.data() });
+
+    // The same matrix as an argument
+    const double form = quadratic_form(ConstColumnMajor{ hessian.data() }, amounts);
+
+    // A row of a column-major matrix is not contiguous: its entries are a column apart
+    const fluxion::StridedView<const double, components> first_row{ &hessian(0, 0),
+      static_cast<std::size_t>(dense::Matrix<components, components>::outerStride()) };
+    const double slope = weighted_sum(first_row, amounts);
+
     std::println("d2a/dx0dx1 = {}, da/dx0 = {}", rows.at(0).at(1), slope);
 
     // The attraction is quadratic in x, so x' H x is twice its value
@@ -73,6 +73,6 @@ int main()
       std::abs(form - (2 * mixture::feed_attraction(temperature))) < tolerance && rows.at(0).at(1) == hessian(0, 1);
     return correct ? EXIT_SUCCESS : EXIT_FAILURE;
   } catch (const std::exception &) {
-    return EXIT_FAILURE;// the output could not be written
+    return EXIT_FAILURE;// the stride was 0, an entry was out of range, or the output could not be written
   }
 }

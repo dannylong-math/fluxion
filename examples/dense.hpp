@@ -1,9 +1,9 @@
 #ifndef DENSE_HPP
 #define DENSE_HPP
 
-// Stands in for a linear algebra library such as Eigen, which Fluxion does not
-// know about. As in Eigen, a vector and a column of a matrix have data() and a
-// size() that is signed, and matrices are column-major.
+// Stands in for a linear algebra library, which Fluxion does not know about. As
+// in many of them, a vector and a column of a matrix have data() and a size()
+// that is signed, and matrices are column-major.
 
 #include <array>
 #include <cstddef>
@@ -11,9 +11,9 @@
 
 namespace dense {
 
-using Index = std::ptrdiff_t;// Eigen::Index
+using Index = std::ptrdiff_t;// the library's signed index
 
-// A part of a matrix, as Eigen's Block: it refers to the numbers of the matrix
+// A part of a matrix: it refers to the numbers of the matrix
 template<class T> class Block
 {
 public:
@@ -25,7 +25,7 @@ private:
   std::span<T> numbers_;
 };
 
-// Eigen::Vector<double, Size>
+// A vector of a size known while compiling
 template<std::size_t Size> class Vector
 {
 public:
@@ -39,7 +39,7 @@ private:
   std::array<double, Size> numbers_;
 };
 
-// Eigen::Matrix<double, Rows, Columns>, which stores one column after the other
+// A matrix of sizes known while compiling, which stores one column after the other
 template<std::size_t Rows, std::size_t Columns> class Matrix
 {
 public:

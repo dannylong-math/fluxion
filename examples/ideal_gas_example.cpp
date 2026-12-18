@@ -1,5 +1,6 @@
-// Properties of air from a class that hides Fluxion, called with an Eigen-like
-// vector, and checked against the closed-form results of an ideal gas.
+// Properties of air from a class that hides Fluxion, called with the vector of
+// a linear algebra library, and checked against the closed-form results of an
+// ideal gas.
 
 #include <fluxion/views.hpp>
 

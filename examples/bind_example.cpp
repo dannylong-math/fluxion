@@ -1,5 +1,7 @@
 // Heat capacities that are known only at run time, as if read from a file. A
 // class binds them once; its calls then compute only what depends on the state.
+// The bound numbers mix with those of a call as if all were passed together, so
+// the same bound function also computes several temperatures at once with SIMD.
 
 #include <fluxion/expr.hpp>
 #include <fluxion/function.hpp>
@@ -14,6 +16,8 @@
 #include <print>
 #include <span>
 #include <vector>
+
+#include "vector_math.hpp"
 
 namespace {
 
@@ -66,12 +70,22 @@ int main()
     const auto at_temperature = mixture_enthalpy.bind(fluxion::view<components>(heat_capacity), temperature);
     std::println("H = {} J, the same at fixed T: {} J", enthalpy, at_temperature(amount));
 
+    // Bound as double, called with one temperature per lane: computes in the SIMD type
+    const auto with_heat_capacity = mixture_enthalpy.bind(fluxion::view<components>(heat_capacity));
+    const Lanes temperatures{ [](std::size_t lane) { return temperature + static_cast<double>(lane); } };
+    const Lanes enthalpies = with_heat_capacity(temperatures, amount);
+    std::array<double, Lanes::size()> lanes{};
+    store(enthalpies, lanes);
+    std::println("{} temperatures at once, H at T: {} J", Lanes::size(), lanes.at(0));
+
     double expected = 0.0;
     for (std::size_t species = 0; species < components; ++species) {
       expected += amount.at(species) * heat_capacity.at(species) * (temperature - reference_temperature);
     }
     constexpr double tolerance = 1.0e-12;
-    return std::abs(enthalpy - expected) < tolerance * expected ? EXIT_SUCCESS : EXIT_FAILURE;
+    const bool correct =
+      std::abs(enthalpy - expected) < tolerance * expected && std::abs(lanes.at(0) - expected) < tolerance * expected;
+    return correct ? EXIT_SUCCESS : EXIT_FAILURE;
   } catch (const std::exception &) {
     return EXIT_FAILURE;// the size did not match, or the output could not be written
   }

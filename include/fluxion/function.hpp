@@ -385,16 +385,15 @@ namespace detail {
     using number = int;///< adapts, see `Function::operator()`
   };
 
-  /// @brief A matrix view stands for a `Mat`.
+  /// @brief A view of a matrix, a `MatrixView` or a `std::mdspan` as `MatrixView` describes, stands for a `Mat`.
   ///
   /// @code
   /// static_assert(std::same_as<Data<MatrixView<double, 2, 3>>::symbol, Mat<2, 3>>);
   /// @endcode
-  template<class T, std::size_t Rows, std::size_t Columns, class Layout>
-  struct Data<MatrixView<T, Rows, Columns, Layout>>
+  template<matrix_view Arg> struct Data<Arg>
   {
-    using symbol = Mat<Rows, Columns>;///< the parameter
-    using number = std::remove_cv_t<T>;///< the type of the entries
+    using symbol = Mat<MatrixData<Arg>::rows, MatrixData<Arg>::columns>;///< the parameter
+    using number = std::remove_cv_t<typename MatrixData<Arg>::element>;///< the type of the entries
   };
 
   /// @brief An array of rows, as a call returns a matrix, stands for a `Mat`.
@@ -405,11 +404,38 @@ namespace detail {
   template<class T, std::size_t Rows, std::size_t Columns> struct Data<std::array<std::array<T, Columns>, Rows>>
   {
     using symbol = Mat<Rows, Columns>;///< the parameter
-    using number = T;///< the type of the entries
+    using number = std::remove_cv_t<T>;///< the type of the entries
   };
 
   /// @brief The number type that a call with run-time data of the types `Args` computes in, or `void`.
   template<class... Args> using DataNumber = EvaluationType<typename Data<std::remove_cvref_t<Args>>::number...>;
+
+  /// @brief The number type that bound run-time data of the types `Args` brings into the calls of a
+  /// `BoundFunction`: the one that they choose, or `void` if they are only integers and tables, which adapt.
+  template<class... Args>
+  using BoundNumber = std::
+    conditional_t<(integer_number<typename Data<std::remove_cvref_t<Args>>::number> && ...), void, DataNumber<Args...>>;
+
+  /// @brief Finds the number type that a call with run-time data of the types `Args` computes in, or `void`.
+  ///
+  /// A class, so that `CallNumber` can name it with `Bound, Args...`: GCC
+  /// rejects them as the arguments of an alias that expands them again.
+  ///
+  /// @code
+  /// static_assert(std::same_as<DataNumberOf<double, float>::type, double>);
+  /// @endcode
+  ///
+  /// @tparam Args The run-time data of the call.
+  template<class... Args> struct DataNumberOf : std::type_identity<DataNumber<Args...>>
+  {
+  };
+
+  /// @brief The number type that a call with run-time data of the types `Args` computes in, or `void`, if
+  /// numbers of the type `Bound` were bound before it: the type that they and the data choose together, as if all
+  /// were arguments. The data chooses alone if `Bound` is `void`, because nothing was bound or it adapts.
+  template<class Bound, class... Args>
+  using CallNumber =
+    std::conditional_t<std::is_void_v<Bound>, DataNumberOf<Args...>, DataNumberOf<Bound, Args...>>::type;
 
   /// @brief The types of the arguments of a call.
   ///
@@ -504,6 +530,11 @@ namespace detail {
                                      || std::same_as<std::remove_cvref_t<Out>, StridedView<Number, Size>>;
   };
 
+  /// @brief A view of a matrix of the type `Number` and the size `Rows` x `Columns`, which an output can be.
+  template<class Out, class Number, std::size_t Rows, std::size_t Columns>
+  concept matrix_output = matrix_view<Out> && std::same_as<typename MatrixData<Out>::element, Number>
+                          && MatrixData<Out>::rows == Rows && MatrixData<Out>::columns == Columns;
+
   /// @brief A matrix gives a `Mat`, or a `std::array` of its rows.
   ///
   /// @code
@@ -517,10 +548,7 @@ namespace detail {
     /// whether `Out`, as passed to `into`, takes the result
     template<class Number, class Out>
     static constexpr bool receives =
-      std::same_as<Out, evaluated<Number> &>
-      || std::same_as<std::remove_cvref_t<Out>, MatrixView<Number, Rows, Columns>>
-      || std::same_as<std::remove_cvref_t<Out>, MatrixView<Number, Rows, Columns, column_major>>
-      || std::same_as<std::remove_cvref_t<Out>, MatrixView<Number, Rows, Columns, strided>>;
+      std::same_as<Out, evaluated<Number> &> || matrix_output<std::remove_cvref_t<Out>, Number, Rows, Columns>;
   };
 
   /// @brief One result of a lambda.
@@ -685,29 +713,15 @@ namespace detail {
   template<class Lambda, class Number>
   using Evaluated = Results<typename SignatureOf<Lambda>::Result>::template evaluated<Number>;
 
-  /// @brief Whether a call with numbers of the types `Numbers` computes in `Number`, or if that is `void`, in a type
-  /// that they choose.
-  ///
-  /// It is a variable and not a concept, because a concept that uses another one
-  /// with `void` for `Number` would not compile.
-  template<class Number, class... Numbers>
-  constexpr bool computes_in = [] {
-    if constexpr (std::is_void_v<Number>) {
-      return numeric_arguments<Numbers...>;
-    } else {
-      return holds_arguments<Number, Numbers...>;
-    }
-  }();
-
   /// @brief Run-time data that can be the arguments of a lambda from the position `First` on.
   ///
-  /// The call computes in `Number`, to which all of them convert, or if `Number`
-  /// is `void`, in the type that they choose, see `Function::operator()`.
+  /// The call computes in the type that they choose together with `Number`, the
+  /// type of the bound arguments, or alone if `Number` is `void`; see `CallNumber`.
   template<class Lambda, class Number, std::size_t First, class... Args>
   concept takes_data_at =
     returns_formula<Lambda> && First + sizeof...(Args) <= SignatureOf<Lambda>::size
     && SliceOf<First, sizeof...(Args), typename SignatureOf<Lambda>::Arguments>::template takes_data<Args...>
-    && computes_in<Number, typename Data<std::remove_cvref_t<Args>>::number...>;
+    && !std::is_void_v<CallNumber<Number, Args...>>;
 
   /// @brief Run-time data that can be all arguments of a lambda.
   template<class Lambda, class... Args>
@@ -721,7 +735,7 @@ namespace detail {
   /// @endcode
   ///
   /// @tparam Lambda The lambda.
-  /// @tparam Number The number type, or `void` for the one that the arguments choose.
+  /// @tparam Number The number type of the bound arguments, or `void` if there are none or they adapt.
   /// @tparam First The position of the first argument; the ones before are bound.
   /// @tparam Inputs The arguments, in a `TypeList`.
   /// @tparam Outputs The outputs, as passed, in a `TypeList`.
@@ -740,8 +754,8 @@ namespace detail {
     static constexpr bool value = [] {
       if constexpr (takes_data_at<Lambda, Number, First, Inputs...>
                     && First + sizeof...(Inputs) == SignatureOf<Lambda>::size) {
-        using Called = std::conditional_t<std::is_void_v<Number>, DataNumber<Inputs...>, Number>;
-        return Results<typename SignatureOf<Lambda>::Result>::template receives<Called, Outputs...>;
+        return Results<typename SignatureOf<Lambda>::Result>::template receives<CallNumber<Number, Inputs...>,
+          Outputs...>;
       } else {
         return false;
       }
@@ -749,8 +763,13 @@ namespace detail {
   };
 
   /// @brief Arguments of a lambda from the position `First` on, followed by one output for each of its results.
+  ///
+  /// The checks of the sizes are atomic constraints of their own, before `Writes`: so
+  /// it is never formed with `First` beyond the arguments, which would make a slice
+  /// of about 2^64 types.
   template<class Lambda, class Number, std::size_t First, class... Args>
-  concept writes = returns_formula<Lambda> && First + sizeof...(Args) >= SignatureOf<Lambda>::size
+  concept writes = returns_formula<Lambda> && (First <= SignatureOf<Lambda>::size)
+                   && (First + sizeof...(Args) >= SignatureOf<Lambda>::size)
                    && Writes<Lambda,
                      Number,
                      First,
@@ -785,9 +804,17 @@ namespace detail {
 /// makes it.
 ///
 /// It is called like the function, with the remaining arguments, and has `into`
-/// too. It holds the values that it needs, of the number type `Number`, so it is as
-/// large as they are, and it refers to no data of the caller but tables. It can be
-/// copied, and its calls may run at the same time in several threads.
+/// too. It holds the values that it needs, of the number type `Number`, or the
+/// bound integers themselves if `Number` is `void`. So it is as large as they are,
+/// and it refers to no data of the caller but tables. It can be copied, and its
+/// calls may run at the same time in several threads.
+///
+/// A call computes in the type that `Number` and its own arguments choose
+/// together, as if all arguments were passed to the function: the values that it
+/// holds are converted to that type. So parameters bound as `double` can be used
+/// with `float`, which computes in `double`, or with a SIMD type of `double`, which
+/// computes in that SIMD type. If only integers and tables are bound, `Number` is
+/// `void`, and the remaining arguments choose alone, as integers do in any call.
 ///
 /// It cannot be inserted into a formula, because it holds numbers. To use one in
 /// a class, name its type with `Bound`.
@@ -798,7 +825,7 @@ namespace detail {
 /// @endcode
 ///
 /// @tparam F The `Function`.
-/// @tparam Number The number type that it computes in.
+/// @tparam Number The number type that the bound arguments chose, or `void` if they are only integers and tables.
 /// @tparam Count The number of arguments that are fixed.
 template<class F, class Number, std::size_t Count> class BoundFunction;
 
@@ -815,15 +842,16 @@ template<class F, class Number, std::size_t Count> class BoundFunction;
 /// - `Vec<N>`: contiguous numbers of size `N`, a `StridedView` or a `Table<N>` go in.
 ///   A `std::array<Number, N>` comes out. `into` writes to anything that converts to
 ///   `std::span<Number, N>`, or to a `StridedView<Number, N>`.
-/// - `Mat<R, C>`: a `MatrixView`, an array of rows or a `Table<R, C>` goes in. An
-///   array of rows, `std::array<std::array<Number, C>, R>`, comes out. `into` writes
-///   to a `MatrixView` of any layout, or to an array of rows.
+/// - `Mat<R, C>`: a `MatrixView`, a `std::mdspan` as `MatrixView` describes, an array
+///   of rows or a `Table<R, C>` goes in. An array of rows,
+///   `std::array<std::array<Number, C>, R>`, comes out. `into` writes to a `MatrixView`
+///   of any layout, to such a `std::mdspan`, or to an array of rows.
 /// - `std::tuple`: a `std::tuple` of the above comes out, and `into` takes one output
 ///   for each element, in order.
 ///
 /// Contiguous numbers of a size known while compiling, such as `std::array` and
-/// `std::span<const double, 3>`, convert to a vector implicitly; other data, such
-/// as a `std::vector` or an Eigen vector, through `view<N>`. `views.hpp` lists the
+/// `std::span<const double, 3>`, convert to a vector implicitly; other contiguous
+/// data, such as a `std::vector`, through `view<N>`. `views.hpp` lists the
 /// views. `f.bind(...)` computes in advance what depends only on the first
 /// arguments, see `bind`.
 ///
@@ -986,8 +1014,18 @@ public:
   /// The size of the result is known while compiling; for large data, put it on the
   /// heap yourself.
   ///
-  /// The number type is chosen by the arguments here, as for `operator()`. The
-  /// remaining arguments have to convert to it.
+  /// **The number type.** The bound arguments choose one among themselves, as for
+  /// `operator()`, and the work that depends only on them is done in it. A call of
+  /// the result computes in the type that they and its own arguments choose
+  /// together, as an unbound call would: `h.bind(parameters)` with `double`
+  /// parameters can be called with `float`, which computes in `double`, or with a
+  /// `std::experimental::native_simd<double>`, which computes in it. The work done
+  /// in advance keeps the precision of the bound type, which is the rounding by
+  /// which the results may differ.
+  ///
+  /// If the bound arguments are only integers and tables, which adapt to any type,
+  /// the type stays open: the calls choose it with their own arguments alone, and
+  /// compute in it also what depends on the bound integers.
   ///
   /// @code
   /// const std::array<double, 3> heat_capacity = read_heat_capacities();
@@ -999,7 +1037,7 @@ public:
   /// @return The function of the remaining arguments.
   template<class... Args>
     requires(sizeof...(Args) != 0) && detail::takes_data_at<Lambda, void, 0, Args...>
-  [[nodiscard]] constexpr BoundFunction<Function, detail::DataNumber<Args...>, sizeof...(Args)> bind(
+  [[nodiscard]] constexpr BoundFunction<Function, detail::BoundNumber<Args...>, sizeof...(Args)> bind(
     [[maybe_unused]] const Args &...args) const
   {
     static_cast<void>(lambda_);
@@ -1090,8 +1128,8 @@ private:
 /// @endcode
 ///
 /// @tparam F The type of the function, also `const`, as `decltype` gives it for a `constexpr` variable.
-/// @tparam Number The number type that the bound arguments chose.
-/// @tparam Count The number of bound arguments.
+/// @tparam Number The number type that the bound arguments chose, or `void` if they are only integers and tables.
+/// @tparam Count The number of bound arguments, at most the number of arguments of the function.
 template<class F, class Number, std::size_t Count> using Bound = BoundFunction<std::remove_cv_t<F>, Number, Count>;
 
 /// @brief The definition of `BoundFunction` for a `Function`.
@@ -1102,24 +1140,30 @@ template<class F, class Number, std::size_t Count> using Bound = BoundFunction<s
 /// enthalpy_at.into(300.0, amounts, result);
 /// @endcode
 ///
+/// It exists only for at most as many fixed arguments as the function has, so a
+/// larger `Count` names an incomplete type.
+///
 /// @tparam Lambda The type of the lambda of the function.
 /// @tparam Settings The options of the function.
-/// @tparam Number The number type that it computes in.
+/// @tparam Number The number type that the bound arguments chose, or `void` if they are only integers and tables.
 /// @tparam Count The number of arguments that are fixed.
 template<class Lambda, Options Settings, class Number, std::size_t Count>
+  requires(Count <= detail::SignatureOf<Lambda>::size)
 class BoundFunction<Function<Lambda, Settings>, Number, Count>
 {
 public:
   /// @brief Evaluates the formula with the bound arguments and these.
   ///
-  /// The arguments are the same as for `Function::operator()`, and each has to
-  /// convert to `Number`. Only the work that depends on them is left.
+  /// The arguments are the same as for `Function::operator()`. The call computes in
+  /// the type that they and `Number` choose together, as `Function::bind`
+  /// describes. Only the work that depends on them is left.
   /// @param args One argument for each remaining parameter of the lambda that is not an `Index`.
-  /// @return The values, in `Number`.
+  /// @return The values, in the type that they were computed in.
   template<class... Args>
     requires detail::takes_data_at<Lambda, Number, Count, Args...>
              && (Count + sizeof...(Args) == detail::SignatureOf<Lambda>::size)
-  [[nodiscard]] constexpr detail::Evaluated<Lambda, Number> operator()([[maybe_unused]] const Args &...args) const
+  [[nodiscard]] constexpr detail::Evaluated<Lambda, detail::CallNumber<Number, Args...>> operator()(
+    [[maybe_unused]] const Args &...args) const
   {
     static_cast<void>(this);
     std::abort();// STUB(#31)

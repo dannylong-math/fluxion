@@ -10,12 +10,13 @@
 /// | Data | View |
 /// | --- | --- |
 /// | contiguous vector, such as `std::array` or a C array | `std::span<T, N>`; converts implicitly |
-/// | anything else with `data()` and `size()`, such as an Eigen vector | `view<N>(x)` |
+/// | anything else contiguous with `data()` and `size()`, such as a `std::vector` | `view<N>(x)` |
 /// | a vector with gaps, such as a row of a column-major matrix | `StridedView<T, N>` |
-/// | matrix | `MatrixView<T, R, C, Layout>`, or `std::mdspan` where the library has it |
+/// | matrix | `MatrixView<T, R, C, Layout>`, or `std::mdspan` where the library has it, see `MatrixView` |
 ///
 /// Fluxion's own views are subscripted with parentheses, as `Vec`, `Mat` and
-/// `Table` are: `v(i)` and `m(i, j)`. `std::span` keeps its `s[i]`.
+/// `Table` are: `v(i)` and `m(i, j)`. `std::span` keeps its `s[i]`, and
+/// `std::mdspan` its `m[i, j]`.
 ///
 /// A view of `const` numbers is an argument. One of numbers that are not
 /// `const` can also take results, see `Function::into`.
@@ -30,6 +31,11 @@
 #include <span>
 #include <type_traits>
 #include <utility>
+#include <version>
+
+#ifdef __cpp_lib_mdspan
+#include <mdspan>
+#endif
 
 namespace fluxion {
 
@@ -47,43 +53,6 @@ namespace detail {
   template<sized_data T> using DataElement = std::remove_pointer_t<decltype(std::declval<T &>().data())>;
 
 }// namespace detail
-
-/// @brief Makes a vector view of data with `data()` and `size()`, such as an Eigen vector.
-///
-/// The result is the same as `std::span<T, Size>{ x.data(), Size }`: it refers
-/// to the numbers of `x` and does not copy them. It is an argument of a call, and
-/// if the numbers are not `const`, also an output of `Function::into`.
-///
-/// **Calling `view` states that the data is contiguous**: `x.data()` points to
-/// `x.size()` numbers that are adjacent in memory. Fluxion cannot check this.
-/// A row of a column-major matrix also has `data()` and `size()`, but its numbers
-/// are not adjacent; use a `StridedView` for it. A contiguous range of a known size, such
-/// as `std::array`, converts to a view without `view`.
-///
-/// **The size is checked at run time**, once, when the view is made. This costs one
-/// comparison, outside of the evaluation itself.
-///
-/// The view is valid as long as the numbers of `x`, which the caller owns. `x` may
-/// be a temporary that refers to them, such as a column of a matrix. A view of a
-/// temporary that owns them, such as a returned vector, is valid only until the end
-/// of the statement, which is enough for a call.
-///
-/// @code
-/// const std::vector<double> amounts{ 0.7, 0.2, 0.1 };
-/// const double result = mixture(300.0, fluxion::view<3>(amounts));
-/// @endcode
-///
-/// @tparam Size The number of components that the view has.
-/// @param data The data, which has `data()` and `size()`.
-/// @return The view, of `const` numbers if `data()` returns a pointer to `const`.
-/// @throws std::invalid_argument if `data.size()` is not `Size`.
-template<std::size_t Size, class Data>
-  requires detail::sized_data<std::remove_reference_t<Data>>
-[[nodiscard]] constexpr std::span<detail::DataElement<std::remove_reference_t<Data>>, Size> view(
-  [[maybe_unused]] Data &&data)
-{
-  std::abort();// STUB(#12)
-}
 
 /// @brief A vector view of numbers that are a fixed distance apart, such as a row of a column-major matrix.
 ///
@@ -154,11 +123,11 @@ struct row_major
 {
 };
 
-/// @brief The layout of a matrix whose columns follow each other in memory, as in Eigen, Fortran and LAPACK.
+/// @brief The layout of a matrix whose columns follow each other in memory, as in Fortran and LAPACK.
 ///
 /// @code
-/// Eigen::Matrix3d hessian;
-/// const fluxion::MatrixView<double, 3, 3, fluxion::column_major> output{ hessian.data() };
+/// dense::Matrix<components, components> hessian{};  // stores one column after the other
+/// const fluxion::MatrixView<double, components, components, fluxion::column_major> output{ hessian.data() };
 /// @endcode
 struct column_major
 {
@@ -205,13 +174,18 @@ namespace detail {
 /// so a matrix of the wrong size does not compile. Entry (i, j) is at
 /// `data + i * strides().row + j * strides().column`.
 ///
-/// Where the standard library has `std::mdspan`, one with sizes known while
-/// compiling and the layout `std::layout_right`, `std::layout_left` or
-/// `std::layout_stride` is accepted in place of a `MatrixView`.
+/// **`std::mdspan`** is accepted in place of a `MatrixView` where the standard
+/// library has it, that is, where `__cpp_lib_mdspan` is defined: as an argument,
+/// and if its numbers are not `const`, as an output of `Function::into`. Its sizes
+/// have to be known while compiling, at least 1, as in `std::extents<int, 3, 3>`;
+/// its layout `std::layout_right`, `std::layout_left` or `std::layout_stride`;
+/// and its accessor `std::default_accessor`. Any other `std::mdspan` does not
+/// compile. Fluxion needs no `<mdspan>`, and includes it only where it exists.
 ///
 /// @code
-/// Eigen::Matrix3d hessian;  // column-major
-/// curvature.into(300.0, amounts, fluxion::MatrixView<double, 3, 3, fluxion::column_major>{ hessian.data() });
+/// dense::Matrix<components, components> hessian{};  // stores one column after the other
+/// using ColumnMajor = fluxion::MatrixView<double, components, components, fluxion::column_major>;
+/// curvature.into(temperature, amounts, ColumnMajor{ hessian.data() });
 /// @endcode
 ///
 /// @tparam T The type of the numbers, `const` for an argument.
@@ -272,6 +246,126 @@ private:
   T *data_{};
   Strides strides_{};
 };
+
+/// @brief Parts of the library that are not for users.
+namespace detail {
+
+  /// @brief What Fluxion knows of a type as a view of a matrix: that it is none.
+  ///
+  /// @code
+  /// static_assert(!MatrixData<std::array<double, 9>>::matrix);
+  /// @endcode
+  template<class T> struct MatrixData
+  {
+    static constexpr bool matrix = false;///< whether `T` is a view of a matrix that a call takes
+  };
+
+  /// @brief A `MatrixView` is a view of a matrix.
+  ///
+  /// @code
+  /// static_assert(MatrixData<MatrixView<const double, 2, 3>>::columns == 3);
+  /// @endcode
+  template<class T, std::size_t Rows, std::size_t Columns, class Layout>
+  struct MatrixData<MatrixView<T, Rows, Columns, Layout>>
+  {
+    static constexpr bool matrix = true;///< it is one
+    using element = T;///< the type of the entries, `const` for an argument
+    static constexpr std::size_t rows = Rows;///< the number of rows
+    static constexpr std::size_t columns = Columns;///< the number of columns
+  };
+
+#ifdef __cpp_lib_mdspan
+  /// @brief A layout of `std::mdspan` that Fluxion takes.
+  template<class Layout>
+  concept mdspan_layout = std::same_as<Layout, std::layout_right> || std::same_as<Layout, std::layout_left>
+                          || std::same_as<Layout, std::layout_stride>;
+
+  /// @brief A `std::mdspan` is a view of a matrix if it has two sizes known while compiling, one of the layouts
+  /// `mdspan_layout` and the accessor `std::default_accessor`.
+  ///
+  /// @code
+  /// static_assert(MatrixData<std::mdspan<double, std::extents<int, 2, 3>, std::layout_left>>::rows == 2);
+  /// @endcode
+  template<class T, class Index, std::size_t Rows, std::size_t Columns, class Layout>
+    requires(
+      Rows != std::dynamic_extent && Columns != std::dynamic_extent && Rows > 0 && Columns > 0 && mdspan_layout<Layout>)
+  struct MatrixData<std::mdspan<T, std::extents<Index, Rows, Columns>, Layout, std::default_accessor<T>>>
+  {
+    static constexpr bool matrix = true;///< it is one
+    using element = T;///< the type of the entries, `const` for an argument
+    static constexpr std::size_t rows = Rows;///< the number of rows
+    static constexpr std::size_t columns = Columns;///< the number of columns
+  };
+#endif
+
+  /// @brief A view of a matrix that a call takes: a `MatrixView`, or a `std::mdspan` as `MatrixView` describes.
+  template<class T>
+  concept matrix_view = MatrixData<T>::matrix;
+
+  /// @brief Whether a type is a `StridedView`.
+  ///
+  /// @code
+  /// static_assert(!IsStridedView<std::span<const double, 3>>::value);
+  /// @endcode
+  template<class T> struct IsStridedView : std::false_type
+  {
+  };
+
+  /// @brief A `StridedView` is one.
+  ///
+  /// @code
+  /// static_assert(IsStridedView<StridedView<const double, 3>>::value);
+  /// @endcode
+  template<class T, std::size_t Size> struct IsStridedView<StridedView<T, Size>> : std::true_type
+  {
+  };
+
+  /// @brief One of Fluxion's own views that are not contiguous vectors, which `view` does not take.
+  template<class T>
+  concept own_view = IsStridedView<T>::value || matrix_view<T>;
+
+}// namespace detail
+
+/// @brief Makes a vector view of contiguous data with `data()` and `size()`, such as a `std::vector`.
+///
+/// The result is the same as `std::span<T, Size>{ x.data(), Size }`: it refers
+/// to the numbers of `x` and does not copy them. It is an argument of a call, and
+/// if the numbers are not `const`, also an output of `Function::into`.
+///
+/// **Calling `view` states that the data is contiguous**: `x.data()` points to
+/// `x.size()` numbers that are adjacent in memory. Fluxion cannot check this.
+/// A row of a column-major matrix also has `data()` and `size()`, but its numbers
+/// are not adjacent; use a `StridedView` for it. A contiguous range of a known size, such
+/// as `std::array`, converts to a view without `view`.
+///
+/// **Fluxion's own views are not taken**: a `StridedView`, which has `data()` and
+/// `size()` but gaps between its numbers, and a `MatrixView`. A call takes them as
+/// they are.
+///
+/// **The size is checked at run time**, once, when the view is made. This costs one
+/// comparison, outside of the evaluation itself.
+///
+/// The view is valid as long as the numbers of `x`, which the caller owns. `x` may
+/// be a temporary that refers to them, such as a column of a matrix. A view of a
+/// temporary that owns them, such as a returned vector, is valid only until the end
+/// of the statement, which is enough for a call.
+///
+/// @code
+/// const std::vector<double> amounts{ 0.7, 0.2, 0.1 };
+/// const double result = mixture(300.0, fluxion::view<3>(amounts));
+/// @endcode
+///
+/// @tparam Size The number of components that the view has.
+/// @param data The data, which has `data()` and `size()`.
+/// @return The view, of `const` numbers if `data()` returns a pointer to `const`.
+/// @throws std::invalid_argument if `data.size()` is not `Size`.
+template<std::size_t Size, class Data>
+  requires detail::sized_data<std::remove_reference_t<Data>> && (!detail::own_view<std::remove_cvref_t<Data>>)
+[[nodiscard]] constexpr std::span<detail::DataElement<std::remove_reference_t<Data>>, Size> view(
+  [[maybe_unused]] Data &&data)
+{
+  std::abort();// STUB(#12)
+}
 
 }// namespace fluxion
 
