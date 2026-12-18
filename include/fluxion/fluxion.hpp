@@ -4,6 +4,7 @@
 /// @file
 /// @brief Includes all of Fluxion, except for the optional `<fluxion/simd.hpp>`.
 
+#include <fluxion/algebra.hpp>// IWYU pragma: export
 #include <fluxion/derivative.hpp>// IWYU pragma: export
 #include <fluxion/expr.hpp>// IWYU pragma: export
 #include <fluxion/function.hpp>// IWYU pragma: export
