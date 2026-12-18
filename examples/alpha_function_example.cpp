@@ -8,6 +8,7 @@
 #include <fluxion/function.hpp>
 #include <fluxion/functions.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <exception>
@@ -50,6 +51,18 @@ constexpr auto alpha = fluxion::function([](Expr temperature) {
 // the condition is false, so the slope there is the one of Soave's form.
 constexpr auto alpha_slope = fluxion::function([](Expr temperature) { return diff(alpha(temperature), temperature); });
 
+// Code written once for numbers and for expressions uses the usual `using std::max;`:
+// for two expressions, the unqualified call chooses Fluxion's `max`, and for two
+// numbers `std::max`. Here, how far the temperature is above the critical one,
+// relative to it, and 0 below it.
+template<class Real> [[nodiscard]] constexpr Real supercritical_excess(Real temperature)
+{
+  using std::max;
+  return max((temperature / critical_temperature) - Real{ 1 }, Real{ 0 });
+}
+
+constexpr auto excess = fluxion::function([](Expr temperature) { return supercritical_excess(temperature); });
+
 }// namespace
 
 int main()
@@ -75,5 +88,9 @@ int main()
   const bool continuous = std::abs(alpha(above) - alpha(critical_temperature)) < tolerance
                           && std::abs(alpha_slope(above) - alpha_slope(critical_temperature))
                                < tolerance * std::abs(alpha_slope(critical_temperature));
-  return continuous ? EXIT_SUCCESS : EXIT_FAILURE;
+  // The same code gives the same numbers, as a formula and by hand
+  const bool same_excess =
+    std::abs(excess(supercritical_temperature) - supercritical_excess(supercritical_temperature)) < tolerance
+    && std::abs(excess(critical_temperature / 2)) < tolerance;
+  return continuous && same_excess ? EXIT_SUCCESS : EXIT_FAILURE;
 }

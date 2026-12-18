@@ -483,9 +483,12 @@ template<class Base, class Exponent>
 /// not chosen never reaches the result either.
 ///
 /// A condition that the domain decides leaves only one of the two formulas. The
-/// facts of a function inserted into one of them apply only where it is chosen,
-/// and so do not decide the condition, see `assume`. To choose among more than
-/// two, nest calls.
+/// facts of a `Function` inserted into one of them apply only where it is chosen,
+/// and so do not decide the condition, see `assume`. Only those are limited so:
+/// facts stated in a plain C++ function that the lambda calls are the lambda's own
+/// and apply everywhere. They can decide the condition, or contradict the facts of
+/// the other value. To limit the facts of a helper to its value, make the helper
+/// with `function()` and insert it. To choose among more than two, nest calls.
 ///
 /// @code
 /// constexpr double critical = 190.56;
@@ -516,15 +519,37 @@ template<expression_like Chosen, expression_like Otherwise>
 /// run time, the result is NaN or the other argument. A domain in which one is
 /// always strictly smaller leaves only that one, see `assume`.
 ///
+/// This overload is not a template, so it is chosen over `std::min` too: generic
+/// code for numbers and expressions can use the usual `using std::min;` and call
+/// `min(a, b)` unqualified, as `alpha_function_example.cpp` does with `max`.
+///
 /// @code
 /// constexpr auto lower = function([](Expr x, Expr y) { return min(x, y); });
 /// const double result = lower(1.0, 2.0);  // 1.0
 /// @endcode
 ///
-/// @param lhs One expression; a number if `rhs` is an expression.
-/// @param rhs The other expression; a number if `lhs` is an expression.
+/// @param lhs One expression.
+/// @param rhs The other expression.
 /// @return The smaller one.
 /// @throws expression_error if the expressions belong to different functions.
+[[nodiscard]] constexpr Expr min([[maybe_unused]] Expr lhs, [[maybe_unused]] Expr rhs)
+{
+  std::abort();// STUB(#29)
+}
+
+/// @brief The smaller of an expression and a number.
+///
+/// It is the same as with two expressions, the number made an `Expr`.
+///
+/// @code
+/// constexpr auto capped = function([](Expr x) { return min(x, 1); });
+/// const double result = capped(3.0);  // 1.0
+/// @endcode
+///
+/// @param lhs An expression, or a number if `rhs` is an expression.
+/// @param rhs A number if `lhs` is an expression, or else an expression.
+/// @return The smaller one.
+/// @throws expression_error for a mistake, as listed for `Expr`.
 template<class Lhs, class Rhs>
   requires detail::symbolic_arguments<Lhs, Rhs>
 [[nodiscard]] constexpr Expr min([[maybe_unused]] Lhs lhs, [[maybe_unused]] Rhs rhs)
@@ -538,15 +563,37 @@ template<class Lhs, class Rhs>
 /// equal, as for `min`. If an argument is NaN at run time, the result is NaN or the
 /// other argument. A domain removes it as it removes `min`.
 ///
+/// This overload is not a template, so it is chosen over `std::max` too: generic
+/// code for numbers and expressions can use the usual `using std::max;` and call
+/// `max(a, b)` unqualified, as `alpha_function_example.cpp` does.
+///
+/// @code
+/// constexpr auto upper = function([](Expr x, Expr y) { return max(x, y); });
+/// const double result = upper(1.0, 2.0);  // 2.0
+/// @endcode
+///
+/// @param lhs One expression.
+/// @param rhs The other expression.
+/// @return The larger one.
+/// @throws expression_error if the expressions belong to different functions.
+[[nodiscard]] constexpr Expr max([[maybe_unused]] Expr lhs, [[maybe_unused]] Expr rhs)
+{
+  std::abort();// STUB(#29)
+}
+
+/// @brief The larger of an expression and a number.
+///
+/// It is the same as with two expressions, the number made an `Expr`.
+///
 /// @code
 /// constexpr auto clipped = function([](Expr x) { return max(x, 0); });
 /// const double result = clipped(-2.0);  // 0.0
 /// @endcode
 ///
-/// @param lhs One expression; a number if `rhs` is an expression.
-/// @param rhs The other expression; a number if `lhs` is an expression.
+/// @param lhs An expression, or a number if `rhs` is an expression.
+/// @param rhs A number if `lhs` is an expression, or else an expression.
 /// @return The larger one.
-/// @throws expression_error if the expressions belong to different functions.
+/// @throws expression_error for a mistake, as listed for `Expr`.
 template<class Lhs, class Rhs>
   requires detail::symbolic_arguments<Lhs, Rhs>
 [[nodiscard]] constexpr Expr max([[maybe_unused]] Lhs lhs, [[maybe_unused]] Rhs rhs)
@@ -559,6 +606,9 @@ template<class Lhs, class Rhs>
 /// It is `max(x, -x)`, so its derivative is -1 or 1, and 0 at x = 0. Where `x` is
 /// known to be positive, or negative, it is `x` or `-x`; `x >= 0` is not enough,
 /// see `assume`. The sign of the result for x = -0.0 is not specified.
+///
+/// Like `min` and `max`, it is not a template, so `using std::abs;` and an
+/// unqualified `abs(x)` choose it for an expression.
 ///
 /// @code
 /// constexpr auto size = function([](Expr x) { return abs(x); });

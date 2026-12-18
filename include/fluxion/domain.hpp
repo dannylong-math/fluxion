@@ -25,6 +25,12 @@
 /// Facts about signs are used at any time, also before derivatives are taken.
 /// Equalities, such as `sum(x) == 1`, are applied only after all derivatives are
 /// taken, because replacing `sum(x)` by 1 would change the derivatives by `x(i)`.
+/// So only the function that is called with numbers applies them, after its own
+/// derivatives. A function that is inserted into another is inserted as written,
+/// with none of its equalities applied: they become facts of the function that
+/// calls it, see `assume`. If they were applied first, an inserted Gibbs energy
+/// with the term `sum(x) * R * T * log(p / p0)` would lose `R T log(p / p0)` from
+/// its gradient, and so from every chemical potential.
 ///
 /// The rules that need a sign say so where they are documented, as in
 /// `functions.hpp`. So far Fluxion tracks only signs: `assume(T > 200)` says that
@@ -54,7 +60,8 @@ namespace fluxion {
 /// function is called with numbers. So it **cannot be used as a `bool`**:
 /// `if (T > 0)`, `!(T > 0)`, `T > 0 && p > 0` and `(T > 0) ? a : b` do not compile, and
 /// neither do `std::max(x, y)` and `std::sort` on expressions, which compare them.
-/// Use `select` or `max` instead, and one `assume` for each fact.
+/// Use `select` or an unqualified `max` instead, which also works after
+/// `using std::max;`, and one `assume` for each fact.
 ///
 /// This holds also for a condition without variables, such as `Expr{ 1 } < 2`, so
 /// that its type does not depend on the values in it.
@@ -222,9 +229,14 @@ public:
 ///
 /// This is `x(i) >= 0` for every component together with `sum(x) == 1`. The
 /// inequalities are used like any other fact. The equality is applied only after
-/// all derivatives are taken, so `gradient` treats the components as independent
-/// variables, as chemical potentials do. For derivatives along the simplex, write
-/// the last fraction as 1 minus the others yourself.
+/// all derivatives are taken, also those of a function that this one is inserted
+/// into, so `gradient` treats the components as independent variables, as chemical
+/// potentials do. For derivatives along the simplex, write the last fraction as 1
+/// minus the others yourself.
+///
+/// For numbers, the sum may be off by rounding, within the tolerance that `assume`
+/// defines, here the square root of the machine epsilon times 1 plus the sum of
+/// the absolute values of the fractions: about 3e-8 in `double`.
 ///
 /// @code
 /// constexpr auto mixing = function([](Vec<3> x, Index i) {
@@ -242,10 +254,18 @@ template<std::size_t Size> [[nodiscard]] constexpr Domain simplex([[maybe_unused
 
 /// @brief States a fact about the variables of the function that is being built.
 ///
-/// Call it in the lambda given to `function()`, or in a function that the lambda
-/// calls. The fact holds for the whole formula, wherever in the lambda it is stated,
-/// and so for every expression made from its variables. State facts first: that is
-/// easier to read, and lets Fluxion simplify while it builds the formula.
+/// Call it in the lambda given to `function()`, or in a plain C++ function that the
+/// lambda calls. The fact holds for the whole formula, wherever in the lambda it is
+/// stated, and so for every expression made from its variables. State facts first:
+/// that is easier to read, and lets Fluxion simplify while it builds the formula.
+///
+/// A fact stated in a plain C++ function cannot be told apart from one that the
+/// lambda states itself: it is the lambda's own, and applies everywhere, also
+/// inside a `select`. Only the facts of a `Function` that is inserted are limited
+/// to where its value is used, see "Composition" below. So a helper that states
+/// facts and is used in a value of `select` must be made with `function()`: as a
+/// plain C++ function, its facts would contradict those of the other value, or
+/// decide the condition of the `select`.
 ///
 /// **What it does.** The fact allows rules that hold only for some signs, as the
 /// description of this file explains, and removes a `select` whose condition it
@@ -258,10 +278,27 @@ template<std::size_t Size> [[nodiscard]] constexpr Domain simplex([[maybe_unused
 /// would become 1. `x >= 0` does remove `select(x >= 0, a, b)`, whose derivative at
 /// x = 0 is already that of `a`. A call does not check facts; `Function::in_domain` does.
 ///
-/// **Equalities** are applied as if they held exactly. Where the two sides of one
-/// differ, by rounding or by up to the tolerance of `in_domain`, about 1.5e-8
-/// relative in `double`, the result can change by as much as that difference does
-/// in the formula: with `assume(simplex(x))`, a term `c * sum(x)` becomes `c`, so
+/// **Equalities** are applied as if they held exactly, and only after all
+/// derivatives are taken, see the description of this file.
+///
+/// For numbers, an equality holds within a tolerance, because the last digits of
+/// its sides depend on rounding. It holds if every term of its two sides is finite
+/// and the difference of the sides is no larger than the square root of the machine
+/// epsilon times the sum of the absolute values of those terms. The terms are the
+/// summands of each side as written: a sum over an index, as in `sum(x)` or `dot`,
+/// gives one for each of its summands, and anything else, such as a product, is one
+/// term. So the tolerance stays the same when a term moves to the other side, and
+/// `x(0) - x(1) == 0` accepts the same numbers as `x(0) == x(1)`. It is 0 only where
+/// every term is 0: a single term compared with 0, as in `x == 0`, has no scale, and
+/// holds only for 0. Writing a term as a sum, as `2 * a - 2 * b` for `2 * (a - b)`,
+/// can only make the tolerance larger. An equality with an infinite or NaN term
+/// does not hold, not even `inf == inf`. The epsilon is that of the type that
+/// `Function::in_domain` computes in, and that of `double` for a fact that is
+/// checked while compiling, see "Composition" below.
+///
+/// Where the two sides of an equality differ, by rounding or by up to this
+/// tolerance, the result can change by as much as that difference does in the
+/// formula: with `assume(simplex(x))`, a term `c * sum(x)` becomes `c`, so
 /// fractions that add up to 1 + 1e-8 change it by about 1e-8 * c. Divide the
 /// fractions by their sum before the call where that matters.
 ///
@@ -275,11 +312,17 @@ template<std::size_t Size> [[nodiscard]] constexpr Domain simplex([[maybe_unused
 /// domain. Two values of a `select` may even assume facts that contradict each
 /// other, such as two forms of a formula for each side of a temperature. `min`,
 /// `max` and `abs` use both of their values, to compare them, so the facts of both
-/// apply. The facts that the lambda itself states apply everywhere, also in a
-/// `select`. A fact that becomes a statement about numbers, as with a `Table` for a
-/// `Vec`, is checked while compiling. An equality of `double` values holds if the two sides differ by no
-/// more than the square root of the machine epsilon of `double`, relative to the
-/// larger side, because their last digits depend on rounding. So
+/// apply. The facts that the lambda itself states, also in a plain C++ function
+/// that it calls, apply everywhere, also in a `select`.
+///
+/// The equalities of an inserted function are carried over in the same way, and
+/// are never applied to the formula that is inserted: the function that is called
+/// with numbers applies them, after its own derivatives. So `gradient(f(t, y), y)`
+/// is the gradient of the formula of `f` as written, and if `f` assumes
+/// `simplex(x)`, then `sum(y) == 1` is applied to the gradient afterwards.
+///
+/// A fact that becomes a statement about numbers, as with a `Table` for a `Vec`,
+/// is checked while compiling, with the tolerance above for an equality. So
 /// `simplex(x)` checks that the entries of a table that takes the place of `x` are
 /// not negative and add up to 1.
 ///

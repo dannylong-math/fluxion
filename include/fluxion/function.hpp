@@ -577,11 +577,12 @@ public:
   /// It takes the same arguments as a call with numbers, and computes in the same
   /// type, see the call operator. That type must have comparisons that give a `bool`,
   /// so check SIMD numbers one lane at a time, with their `value_type`. An equality holds
-  /// if its two sides differ by no more than the square root of the machine epsilon
-  /// of that type, relative to the larger side: `sum(x) == 1` accepts fractions
-  /// whose sum is off by rounding, but not by 1e-6 in `double`. For a class without
-  /// `std::numeric_limits`, the epsilon is that of the floating-point type that its
-  /// constants are made from.
+  /// within the tolerance that `assume` defines: the square root of the machine
+  /// epsilon of that type, times the sum of the absolute values of the terms of both
+  /// sides. So `sum(x) == 1` accepts fractions whose sum is off by rounding, but not
+  /// by 1e-6 in `double`, and no equality with an infinite or NaN term holds. For a
+  /// class without `std::numeric_limits`, the epsilon is that of the floating-point
+  /// type that its constants are made from.
   ///
   /// It computes the two sides of each fact, so it takes about as long as a call.
   /// It throws only if the operations of the number type do. A NaN argument fails
@@ -614,8 +615,14 @@ public:
   /// number, another formula or repeated: if `f` returns `diff(x * y, x)`,
   /// then `f(z, z)` is `z`.
   ///
-  /// Only the formula is inserted, not the options of this function: the ones
-  /// of the function that is called with numbers apply to all of its formula.
+  /// Only the formula is inserted, as written, together with its facts, which
+  /// become facts about the arguments, see `assume`. Its equalities are never
+  /// applied to the formula that is inserted: the function that is called with
+  /// numbers applies them, after its own derivatives. So if `g` assumes
+  /// `simplex(x)`, `gradient(g(t, y), y)` is the gradient of the formula of `g` as
+  /// written, not of one in which `sum(y)` was already replaced by 1. The options
+  /// of this function are not inserted: the ones of the function that is called
+  /// with numbers apply to all of its formula.
   ///
   /// For a `Vec`, the argument is a `Vec` or a `Table` of the same size, and for a
   /// `Mat` a `Mat` or a `Table`. So a function of a composition also gives the one for a
