@@ -99,8 +99,9 @@ template<class T> struct SinCos
 ///   power of two, such as `Expr{ 3 } / 2`, need `sqrt`, or `pow` if there is no
 ///   `sqrt`. Fluxion does not distinguish `sqrt(x)` from `x^(1/2)`, and computes
 ///   `x^(1/4)` as `sqrt(sqrt(x))` if there is no `pow`.
-/// - `pow` with any other exponent, such as `Expr{ 1 } / 3` or a `double` such as
-///   2.0, needs `pow`.
+/// - `pow` with any other exponent, such as `Expr{ 1 } / 3`, a `double` such as 2.0
+///   or an entry of a `Table`, needs `pow`. An exception are the exponents that
+///   `unroll` turns into whole numbers: they count as exact integers.
 /// - `xlogx` needs `log`, the comparison `==` and, if that does not give a `bool`,
 ///   `select`.
 /// - Every other function needs the one with its name. `sincos` does not stand in

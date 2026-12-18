@@ -9,6 +9,7 @@
 #include <fluxion/function.hpp>// IWYU pragma: export
 #include <fluxion/functions.hpp>// IWYU pragma: export
 #include <fluxion/host_device.hpp>// IWYU pragma: export
+#include <fluxion/indexed.hpp>// IWYU pragma: export
 #include <fluxion/number.hpp>// IWYU pragma: export
 #include <fluxion/options.hpp>// IWYU pragma: export
 #include <fluxion/print.hpp>// IWYU pragma: export

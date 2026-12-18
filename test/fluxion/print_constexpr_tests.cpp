@@ -2,6 +2,7 @@
 
 #include <fluxion/expr.hpp>
 #include <fluxion/function.hpp>
+#include <fluxion/indexed.hpp>
 #include <fluxion/options.hpp>
 #include <fluxion/print.hpp>
 
@@ -17,6 +18,7 @@ constexpr auto product = fluxion::function([](Expr lhs, Expr rhs) { return lhs *
 using Product = decltype(product);
 constexpr fluxion::Options small_options{ .scratch_limit = 1024 };
 using SmallProduct = decltype(fluxion::function<small_options>([](Expr x) { return x * x; }));
+using WithIndex = decltype(fluxion::function([](fluxion::Vec<3> x, fluxion::Index row) { return sum(row, x(row)); }));
 
 template<class... Args>
 concept printable = requires(const Args &...args) { fluxion::to_string(args...); };
@@ -38,6 +40,12 @@ const suite<"print_constexpr"> print_constexpr_suite = [] {
   tag("fn:fluxion::to_string") / "a function with options prints too"_test = [] {
     STATIC_EXPECT(printable<SmallProduct>);
     STATIC_EXPECT(printable<SmallProduct, const char *>);
+  };
+
+  tag("fn:fluxion::to_string") / "an index has no name"_test = [] {
+    STATIC_EXPECT(printable<WithIndex>);
+    STATIC_EXPECT(printable<WithIndex, const char *>);
+    STATIC_EXPECT(!printable<WithIndex, const char *, const char *>);
   };
 
   tag("fn:fluxion::to_string") / "an expression takes no names"_test = [] {
