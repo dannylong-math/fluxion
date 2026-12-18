@@ -377,7 +377,8 @@ namespace detail {
 /// with the same limit of 64 parts, and is valid as long as the tables in it.
 ///
 /// A function that takes or returns a `Vec` can be inserted into other formulas,
-/// but not yet be called with numbers, see `Function`.
+/// and called with numbers: with a view of run-time data in its place, and with a
+/// `std::array` as its result, see `Function`.
 ///
 /// The size is part of the type, so mixing up vectors of different sizes, as in
 /// `dot` of a `Vec<3>` and a `Vec<4>`, does not compile. There is no arithmetic on

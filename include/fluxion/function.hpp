@@ -8,11 +8,15 @@
 #include <fluxion/indexed.hpp>
 #include <fluxion/number.hpp>
 #include <fluxion/options.hpp>
+#include <fluxion/views.hpp>
 
+#include <array>
 #include <concepts>
 #include <cstddef>
 #include <cstdlib>
 #include <limits>
+#include <span>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 
@@ -303,6 +307,110 @@ namespace detail {
     (symbol<std::remove_cvref_t<T>> || std::same_as<std::remove_cvref_t<T>, Index>)
     && (std::same_as<T, std::remove_cvref_t<T>> || std::same_as<T, const std::remove_cvref_t<T> &>);
 
+  /// @brief Contiguous numbers with a size known while compiling, such as `std::array` or `std::span<T, 3>`.
+  template<class T>
+  concept contiguous_data = requires(const T &data) { std::span{ data }; }
+                            && decltype(std::span{ std::declval<const T &>() })::extent != std::dynamic_extent
+                            && decltype(std::span{ std::declval<const T &>() })::extent > 0;
+
+  /// @brief What run-time data of the type `Arg` stands for in a call: `void` for anything that is not data.
+  ///
+  /// `symbol` is the parameter that it can be the argument for, and `number`
+  /// the type that it brings into the choice of the number type of the call.
+  ///
+  /// @code
+  /// static_assert(std::is_void_v<Data<Expr>::symbol>);
+  /// @endcode
+  template<class Arg> struct Data
+  {
+    using symbol = void;///< not an argument of a call with numbers
+    using number = void;///< no number type
+  };
+
+  /// @brief A number stands for an `Expr`.
+  ///
+  /// @code
+  /// static_assert(std::same_as<Data<float>::number, float>);
+  /// @endcode
+  template<class Arg>
+    requires integer_number<Arg> || evaluation_number<Arg>
+  struct Data<Arg>
+  {
+    using symbol = Expr;///< the parameter
+    using number = Arg;///< the number itself
+  };
+
+  /// @brief Contiguous numbers stand for a `Vec`; nothing else converts to one implicitly.
+  ///
+  /// @code
+  /// static_assert(std::same_as<Data<std::array<double, 3>>::symbol, Vec<3>>);
+  /// @endcode
+  template<contiguous_data Arg> struct Data<Arg>
+  {
+    using View = decltype(std::span{ std::declval<const Arg &>() });///< what the data converts to
+    using symbol = Vec<View::extent>;///< the parameter
+    using number = std::remove_cv_t<typename View::element_type>;///< the type of the components
+  };
+
+  /// @brief A strided view stands for a `Vec`.
+  ///
+  /// @code
+  /// static_assert(std::same_as<Data<StridedView<const float, 3>>::number, float>);
+  /// @endcode
+  template<class T, std::size_t Size> struct Data<StridedView<T, Size>>
+  {
+    using symbol = Vec<Size>;///< the parameter
+    using number = std::remove_cv_t<T>;///< the type of the components
+  };
+
+  /// @brief A table stands for a `Vec`. Its entries adapt to the other numbers, as an integer does.
+  ///
+  /// @code
+  /// static_assert(std::same_as<Data<Table<3>>::symbol, Vec<3>>);
+  /// @endcode
+  template<std::size_t Size> struct Data<Table<Size>>
+  {
+    using symbol = Vec<Size>;///< the parameter
+    using number = int;///< adapts, see `Function::operator()`
+  };
+
+  /// @brief A table with rows and columns stands for a `Mat`, and adapts as an integer does.
+  ///
+  /// @code
+  /// static_assert(std::same_as<Data<Table<2, 3>>::symbol, Mat<2, 3>>);
+  /// @endcode
+  template<std::size_t Rows, std::size_t Columns> struct Data<Table<Rows, Columns>>
+  {
+    using symbol = Mat<Rows, Columns>;///< the parameter
+    using number = int;///< adapts, see `Function::operator()`
+  };
+
+  /// @brief A matrix view stands for a `Mat`.
+  ///
+  /// @code
+  /// static_assert(std::same_as<Data<MatrixView<double, 2, 3>>::symbol, Mat<2, 3>>);
+  /// @endcode
+  template<class T, std::size_t Rows, std::size_t Columns, class Layout>
+  struct Data<MatrixView<T, Rows, Columns, Layout>>
+  {
+    using symbol = Mat<Rows, Columns>;///< the parameter
+    using number = std::remove_cv_t<T>;///< the type of the entries
+  };
+
+  /// @brief An array of rows, as a call returns a matrix, stands for a `Mat`.
+  ///
+  /// @code
+  /// static_assert(std::same_as<Data<std::array<std::array<double, 3>, 2>>::symbol, Mat<2, 3>>);
+  /// @endcode
+  template<class T, std::size_t Rows, std::size_t Columns> struct Data<std::array<std::array<T, Columns>, Rows>>
+  {
+    using symbol = Mat<Rows, Columns>;///< the parameter
+    using number = T;///< the type of the entries
+  };
+
+  /// @brief The number type that a call with run-time data of the types `Args` computes in, or `void`.
+  template<class... Args> using DataNumber = EvaluationType<typename Data<std::remove_cvref_t<Args>>::number...>;
+
   /// @brief The types of the arguments of a call.
   ///
   /// @code
@@ -317,6 +425,162 @@ namespace detail {
     static constexpr bool accepts = [] {
       if constexpr (sizeof...(Args) == sizeof...(Parameters)) {
         return (Accepts<Parameters, Args>::value && ...);
+      } else {
+        return false;
+      }
+    }();
+
+    /// Whether run-time data of the types `Args` can be the arguments, see `Data`.
+    template<class... Args>
+    static constexpr bool takes_data = [] {
+      if constexpr (sizeof...(Args) == sizeof...(Parameters)) {
+        return (std::same_as<typename Data<std::remove_cvref_t<Args>>::symbol, Parameters> && ...);
+      } else {
+        return false;
+      }
+    }();
+  };
+
+  /// @brief Some of the types of a `TypeList`, from the position `First` on.
+  ///
+  /// @code
+  /// static_assert(std::same_as<Slice<1, TypeList<Expr, Vec<3>>, std::index_sequence<0>>::type, TypeList<Vec<3>>>);
+  /// @endcode
+  ///
+  /// @tparam First The position of the first type to keep.
+  /// @tparam List The `TypeList`.
+  /// @tparam Positions `std::index_sequence<0, 1, ..., count - 1>`.
+  template<std::size_t First, class List, class Positions> struct Slice;
+
+  /// @brief Keeps the types at `First + Positions`.
+  ///
+  /// @code
+  /// static_assert(std::same_as<Slice<0, TypeList<Expr, Vec<3>>, std::index_sequence<0>>::type, TypeList<Expr>>);
+  /// @endcode
+  template<std::size_t First, class... Types, std::size_t... Positions>
+  struct Slice<First, TypeList<Types...>, std::index_sequence<Positions...>>
+    : std::type_identity<TypeList<std::tuple_element_t<First + Positions, std::tuple<Types...>>...>>
+  {
+  };
+
+  /// @brief Some of the types of a `TypeList`: `Count` of them from the position `First` on.
+  template<std::size_t First, std::size_t Count, class List>
+  using SliceOf = Slice<First, List, std::make_index_sequence<Count>>::type;
+
+  /// @brief What one result of a lambda, of the type `Part`, gives in a call.
+  ///
+  /// @code
+  /// static_assert(std::same_as<Shape<int>::inserted, Expr>);
+  /// @endcode
+  template<class Part> struct Shape;
+
+  /// @brief A number or an expression gives an `Expr`, or a number of the number type.
+  ///
+  /// @code
+  /// static_assert(std::same_as<Shape<Expr>::evaluated<float>, float>);
+  /// @endcode
+  template<expression_like Part> struct Shape<Part>
+  {
+    using inserted = Expr;///< result of a call with symbols
+    /// result of a call that computes in `Number`
+    template<class Number> using evaluated = Number;
+    /// whether `Out`, as passed to `into`, takes the result
+    template<class Number, class Out> static constexpr bool receives = std::same_as<Out, Number &>;
+  };
+
+  /// @brief A vector gives a `Vec`, or a `std::array` of numbers.
+  ///
+  /// @code
+  /// static_assert(std::same_as<Shape<Vec<3>>::evaluated<double>, std::array<double, 3>>);
+  /// @endcode
+  template<std::size_t Size> struct Shape<Vec<Size>>
+  {
+    using inserted = Vec<Size>;///< result of a call with symbols
+    /// result of a call that computes in `Number`
+    template<class Number> using evaluated = std::array<Number, Size>;
+    /// whether `Out`, as passed to `into`, takes the result
+    template<class Number, class Out>
+    static constexpr bool receives = std::convertible_to<Out, std::span<Number, Size>>
+                                     || std::same_as<std::remove_cvref_t<Out>, StridedView<Number, Size>>;
+  };
+
+  /// @brief A matrix gives a `Mat`, or a `std::array` of its rows.
+  ///
+  /// @code
+  /// static_assert(std::same_as<Shape<Mat<2, 3>>::evaluated<double>, std::array<std::array<double, 3>, 2>>);
+  /// @endcode
+  template<std::size_t Rows, std::size_t Columns> struct Shape<Mat<Rows, Columns>>
+  {
+    using inserted = Mat<Rows, Columns>;///< result of a call with symbols
+    /// result of a call that computes in `Number`
+    template<class Number> using evaluated = std::array<std::array<Number, Columns>, Rows>;
+    /// whether `Out`, as passed to `into`, takes the result
+    template<class Number, class Out>
+    static constexpr bool receives =
+      std::same_as<Out, evaluated<Number> &>
+      || std::same_as<std::remove_cvref_t<Out>, MatrixView<Number, Rows, Columns>>
+      || std::same_as<std::remove_cvref_t<Out>, MatrixView<Number, Rows, Columns, column_major>>
+      || std::same_as<std::remove_cvref_t<Out>, MatrixView<Number, Rows, Columns, strided>>;
+  };
+
+  /// @brief One result of a lambda.
+  template<class T>
+  concept formula = expression_like<T> || symbol<T>;
+
+  /// @brief What the result of a lambda gives in a call; `parts` is empty if it is not a formula.
+  ///
+  /// @code
+  /// static_assert(Results<Table<3>>::parts::size == 0);
+  /// @endcode
+  template<class Result> struct Results
+  {
+    using parts = TypeList<>;///< no results
+    static constexpr bool matrices = false;///< whether a result is a matrix
+  };
+
+  /// @brief A single formula.
+  ///
+  /// @code
+  /// static_assert(std::same_as<Results<Vec<3>>::evaluated<float>, std::array<float, 3>>);
+  /// @endcode
+  template<formula Result> struct Results<Result>
+  {
+    using parts = TypeList<Result>;///< one result
+    static constexpr bool matrices = matrix_symbol<Result>;///< whether the result is a matrix
+    using inserted = Shape<Result>::inserted;///< result of a call with symbols
+    /// result of a call that computes in `Number`
+    template<class Number> using evaluated = Shape<Result>::template evaluated<Number>;
+    /// whether the outputs `Outs`, as passed to `into`, take the result
+    template<class Number, class... Outs>
+    static constexpr bool receives = [] {
+      if constexpr (sizeof...(Outs) == 1) {
+        return (Shape<Result>::template receives<Number, Outs> && ...);
+      } else {
+        return false;
+      }
+    }();
+  };
+
+  /// @brief A `std::tuple` of formulas, which share their work.
+  ///
+  /// @code
+  /// static_assert(std::same_as<Results<std::tuple<Expr, Vec<2>>>::evaluated<double>,
+  ///   std::tuple<double, std::array<double, 2>>>);
+  /// @endcode
+  template<formula... Parts>
+    requires(sizeof...(Parts) > 0)
+  struct Results<std::tuple<Parts...>>
+  {
+    using parts = TypeList<Parts...>;///< one result for each element
+    static constexpr bool matrices = (matrix_symbol<Parts> || ...);///< whether a result is a matrix
+    using inserted = std::tuple<typename Shape<Parts>::inserted...>;///< result of a call with symbols
+    /// result of a call that computes in `Number`
+    template<class Number> using evaluated = std::tuple<typename Shape<Parts>::template evaluated<Number>...>;
+    /// whether the outputs `Outs`, as passed to `into`, take the results, one each and in order
+    template<class Number, class... Outs>
+    static constexpr bool receives = [] {
+      if constexpr (sizeof...(Outs) == sizeof...(Parts)) {
+        return (Shape<Parts>::template receives<Number, Outs> && ...);
       } else {
         return false;
       }
@@ -373,15 +637,11 @@ namespace detail {
     static constexpr std::size_t size = Arguments::size;///< number of arguments of a call
     static constexpr std::size_t indices = sizeof...(Parameters) - size;///< number of parameters that are indices
     static constexpr bool symbolic = (symbolic_parameter<Parameters> && ...);///< whether all take symbols
-    /// Whether numbers go in and one number comes out.
-    static constexpr bool scalar =
-      ((std::same_as<std::remove_cvref_t<Parameters>, Expr> || std::same_as<std::remove_cvref_t<Parameters>, Index>)
-        && ...)
-      && expression_like<Result>;
     /// Whether a parameter is an index or a vector.
     static constexpr bool components = indices != 0 || (vector_symbol<std::remove_cvref_t<Parameters>> || ...);
-    /// Whether a parameter or the result is a matrix.
-    static constexpr bool matrices = matrix_symbol<Result> || (matrix_symbol<std::remove_cvref_t<Parameters>> || ...);
+    /// Whether a parameter or a result is a matrix.
+    static constexpr bool matrices =
+      Results<Result>::matrices || (matrix_symbol<std::remove_cvref_t<Parameters>> || ...);
   };
 
   /// @brief The signature of any other lambda that is not `mutable`.
@@ -417,15 +677,87 @@ namespace detail {
   template<class Lambda>
   concept takes_symbols = fixed_parameters<Lambda> && SignatureOf<Lambda>::symbolic;
 
-  /// @brief A lambda that returns an expression, a number, a vector or a matrix.
+  /// @brief A lambda that returns an expression, a number, a vector, a matrix or a `std::tuple` of them.
   template<class Lambda>
-  concept returns_formula =
-    fixed_parameters<Lambda>
-    && (expression_like<typename SignatureOf<Lambda>::Result> || symbol<typename SignatureOf<Lambda>::Result>);
+  concept returns_formula = fixed_parameters<Lambda> && Results<typename SignatureOf<Lambda>::Result>::parts::size != 0;
 
-  /// @brief A lambda that computes one number from `Count` numbers.
-  template<class Lambda, std::size_t Count>
-  concept scalar_formula = takes_arguments<Lambda, Count> && SignatureOf<Lambda>::scalar;
+  /// @brief What a lambda gives in a call that computes in `Number`.
+  template<class Lambda, class Number>
+  using Evaluated = Results<typename SignatureOf<Lambda>::Result>::template evaluated<Number>;
+
+  /// @brief Whether a call with numbers of the types `Numbers` computes in `Number`, or if that is `void`, in a type
+  /// that they choose.
+  ///
+  /// It is a variable and not a concept, because a concept that uses another one
+  /// with `void` for `Number` would not compile.
+  template<class Number, class... Numbers>
+  constexpr bool computes_in = [] {
+    if constexpr (std::is_void_v<Number>) {
+      return numeric_arguments<Numbers...>;
+    } else {
+      return holds_arguments<Number, Numbers...>;
+    }
+  }();
+
+  /// @brief Run-time data that can be the arguments of a lambda from the position `First` on.
+  ///
+  /// The call computes in `Number`, to which all of them convert, or if `Number`
+  /// is `void`, in the type that they choose, see `Function::operator()`.
+  template<class Lambda, class Number, std::size_t First, class... Args>
+  concept takes_data_at =
+    returns_formula<Lambda> && First + sizeof...(Args) <= SignatureOf<Lambda>::size
+    && SliceOf<First, sizeof...(Args), typename SignatureOf<Lambda>::Arguments>::template takes_data<Args...>
+    && computes_in<Number, typename Data<std::remove_cvref_t<Args>>::number...>;
+
+  /// @brief Run-time data that can be all arguments of a lambda.
+  template<class Lambda, class... Args>
+  concept evaluates = takes_data_at<Lambda, void, 0, Args...> && sizeof...(Args) == SignatureOf<Lambda>::size;
+
+  /// @brief Whether the arguments `Inputs` and the outputs `Outputs` make a call of `into`.
+  ///
+  /// @code
+  /// const auto lambda = [](Expr x) { return 2 * x; };
+  /// static_assert(Writes<decltype(lambda), void, 0, TypeList<double>, TypeList<double &>>::value);
+  /// @endcode
+  ///
+  /// @tparam Lambda The lambda.
+  /// @tparam Number The number type, or `void` for the one that the arguments choose.
+  /// @tparam First The position of the first argument; the ones before are bound.
+  /// @tparam Inputs The arguments, in a `TypeList`.
+  /// @tparam Outputs The outputs, as passed, in a `TypeList`.
+  template<class Lambda, class Number, std::size_t First, class Inputs, class Outputs> struct Writes;
+
+  /// @brief Checks the arguments first, because the number type of the outputs depends on them.
+  ///
+  /// @code
+  /// const auto lambda = [](Expr x) { return 2 * x; };
+  /// static_assert(!Writes<decltype(lambda), void, 0, TypeList<double>, TypeList<float &>>::value);
+  /// @endcode
+  template<class Lambda, class Number, std::size_t First, class... Inputs, class... Outputs>
+  struct Writes<Lambda, Number, First, TypeList<Inputs...>, TypeList<Outputs...>>
+  {
+    /// Whether the call compiles.
+    static constexpr bool value = [] {
+      if constexpr (takes_data_at<Lambda, Number, First, Inputs...>
+                    && First + sizeof...(Inputs) == SignatureOf<Lambda>::size) {
+        using Called = std::conditional_t<std::is_void_v<Number>, DataNumber<Inputs...>, Number>;
+        return Results<typename SignatureOf<Lambda>::Result>::template receives<Called, Outputs...>;
+      } else {
+        return false;
+      }
+    }();
+  };
+
+  /// @brief Arguments of a lambda from the position `First` on, followed by one output for each of its results.
+  template<class Lambda, class Number, std::size_t First, class... Args>
+  concept writes = returns_formula<Lambda> && First + sizeof...(Args) >= SignatureOf<Lambda>::size
+                   && Writes<Lambda,
+                     Number,
+                     First,
+                     SliceOf<0, SignatureOf<Lambda>::size - First, TypeList<Args...>>,
+                     SliceOf<SignatureOf<Lambda>::size - First,
+                       First + sizeof...(Args) - SignatureOf<Lambda>::size,
+                       TypeList<Args...>>>::value;
 
   /// @brief Arguments that can be inserted into the formula of a lambda, at least one of them a symbol.
   template<class Lambda, class... Args>
@@ -433,7 +765,7 @@ namespace detail {
     fixed_parameters<Lambda> && (symbol<Args> || ...) && SignatureOf<Lambda>::Arguments::template accepts<Args...>;
 
   /// @brief What a call with symbols returns: an `Expr` if the lambda returns a number, and else what the lambda
-  /// returns.
+  /// returns, with an `Expr` for each number in a `std::tuple`.
   ///
   /// It depends on the arguments only so that a lambda that breaks a rule gives no second message.
   ///
@@ -443,13 +775,32 @@ namespace detail {
   /// @endcode
   template<class Lambda, class... Args>
     requires inserts<Lambda, Args...>
-  struct InsertedFormula
-    : std::
-        conditional<expression_like<typename SignatureOf<Lambda>::Result>, Expr, typename SignatureOf<Lambda>::Result>
+  struct InsertedFormula : std::type_identity<typename Results<typename SignatureOf<Lambda>::Result>::inserted>
   {
   };
 
 }// namespace detail
+
+/// @brief A function whose first arguments are fixed, with the work that depends only on them done. `Function::bind`
+/// makes it.
+///
+/// It is called like the function, with the remaining arguments, and has `into`
+/// too. It holds the values that it needs, of the number type `Number`, so it is as
+/// large as they are, and it refers to no data of the caller but tables. It can be
+/// copied, and its calls may run at the same time in several threads.
+///
+/// It cannot be inserted into a formula, because it holds numbers. To use one in
+/// a class, name its type with `Bound`.
+///
+/// @code
+/// const auto enthalpy_at = enthalpy.bind(heat_capacity);  // a BoundFunction
+/// const double result = enthalpy_at(300.0, amounts);
+/// @endcode
+///
+/// @tparam F The `Function`.
+/// @tparam Number The number type that it computes in.
+/// @tparam Count The number of arguments that are fixed.
+template<class F, class Number, std::size_t Count> class BoundFunction;
 
 /// @brief A function made from a formula. Create it with `function()`.
 ///
@@ -458,20 +809,23 @@ namespace detail {
 /// argument for each parameter of the lambda that is not an `Index`; with another
 /// number of arguments it does not compile.
 ///
-/// **Not available yet** is evaluating a function that takes or returns a `Vec` or
-/// a `Mat`. Such a function can only be inserted so far. This includes calls with
-/// a `Table` but without a symbol: if `attraction` takes an `Expr` and a `Vec`,
-/// `attraction(300.0, feed)` does not compile yet, and neither does `norm(feed)`. A
-/// table holds numbers, so these calls will evaluate the formula. The entries adapt
-/// to the type of the other arguments, as an integer does, and a call with only
-/// tables and integers will compute in `double`. Until then, insert the table into
-/// a function of the other arguments, and select one component of a vector:
+/// **Run-time data** goes in as views. Results come out by value, or are written
+/// into memory of the caller by `into`. For each parameter or result of the lambda:
+/// - `Expr`: a number goes in and comes out; `into` writes to a `Number &`.
+/// - `Vec<N>`: contiguous numbers of size `N`, a `StridedView` or a `Table<N>` go in.
+///   A `std::array<Number, N>` comes out. `into` writes to anything that converts to
+///   `std::span<Number, N>`, or to a `StridedView<Number, N>`.
+/// - `Mat<R, C>`: a `MatrixView`, an array of rows or a `Table<R, C>` goes in. An
+///   array of rows, `std::array<std::array<Number, C>, R>`, comes out. `into` writes
+///   to a `MatrixView` of any layout, or to an array of rows.
+/// - `std::tuple`: a `std::tuple` of the above comes out, and `into` takes one output
+///   for each element, in order.
 ///
-/// @code
-/// constexpr auto feed_attraction = function([](Expr t) { return attraction(t, feed); });
-/// const double result = feed_attraction(300.0);
-/// constexpr auto first_rate = function([](Expr t) { return rates(t)(0); });
-/// @endcode
+/// Contiguous numbers of a size known while compiling, such as `std::array` and
+/// `std::span<const double, 3>`, convert to a vector implicitly; other data, such
+/// as a `std::vector` or an Eigen vector, through `view<N>`. `views.hpp` lists the
+/// views. `f.bind(...)` computes in advance what depends only on the first
+/// arguments, see `bind`.
 ///
 /// It holds no data and can be copied freely. Calls may run at the same time
 /// in several threads.
@@ -505,7 +859,7 @@ template<class Lambda, Options Settings = Options{}> class Function
     "chosen by the call, and a Table is used by its name.");
   static_assert(!detail::fixed_parameters<Lambda> || detail::returns_formula<Lambda>,
     "fluxion::function: the lambda must return an Expr, a Vec, a Mat or a number, which is an integer, a float or a "
-    "double.");
+    "double, or a std::tuple of them.");
   static_assert(detail::valid_costs(Settings.costs),
     "fluxion::function: every cost in the options must be finite and 0 or greater.");
 
@@ -514,15 +868,17 @@ public:
   /// @param lambda The lambda that returns the formula.
   explicit constexpr Function(Lambda lambda) : lambda_{ std::move(lambda) } {}
 
-  /// @brief Evaluates the formula for numbers.
+  /// @brief Evaluates the formula for numbers and run-time data.
   ///
-  /// So far, this is only for a lambda that takes and returns numbers, besides its
-  /// indices. The description of the class says what to do with a `Vec` or a `Mat`.
+  /// The class lists the arguments that each parameter takes. Vectors and
+  /// matrices are read where they are, not copied, and are not changed. A table
+  /// is read as a vector or a matrix of constants: `attraction(300.0, feed)`.
   ///
-  /// All arguments are converted to one type first, and the whole formula,
-  /// with its constants, is computed in it: the type of the argument that all
-  /// others convert to implicitly and without losing precision. The order of the
-  /// arguments does not matter. `float` and `double` together compute in `double`.
+  /// **The number type.** All arguments are converted to one type first, and the
+  /// whole formula, with its constants, is computed in it: the type of the argument
+  /// that all others convert to implicitly and without losing precision. For a
+  /// vector or a matrix, the type of its numbers counts, without `const`. The order of
+  /// the arguments does not matter. `float` and `double` together compute in `double`.
   /// If no argument has such a type, as for `std::complex<float>` with `double`, or
   /// if two classes convert to each other, the call does not compile.
   ///
@@ -535,10 +891,16 @@ public:
   /// An integer of any type adapts to the others and does not change the type:
   /// `f(2, 0.5F)` computes in `float`. It is rounded if it has more digits than
   /// that type, and becomes infinite if it is too large for it, as 70000 is for
-  /// `std::float16_t`. Only integers compute in `double`.
+  /// `std::float16_t`. The entries of a table adapt in the same way. Only integers
+  /// and tables compute in `double`.
   ///
   /// A number type that is made from a `double` only explicitly does not mix
   /// with one: write `f(x, T{ 0.5 })`.
+  ///
+  /// **Results** are returned by value, in memory of the caller: a vector as a
+  /// `std::array`, and a matrix as a `std::array` of its rows. A large result
+  /// lives on the caller's stack, so for one such as the Hessian of 200
+  /// components, use `into`.
   ///
   /// The formula is built and simplified while compiling, so a mistake in it is
   /// a compile error. At run time only its arithmetic is left: nothing is
@@ -551,18 +913,105 @@ public:
   ///
   /// The result can be a constant expression if the formula uses only
   /// `+ - * /`; whether the functions of `<cmath>` can be depends on the compiler.
-  /// @param args One number for each parameter of the lambda that is not an `Index`.
-  /// @return The value, in the type it was computed in.
+  /// @param args One argument for each parameter of the lambda that is not an `Index`.
+  /// @return The values, in the type that they were computed in.
   template<class... Args>
-    requires detail::numeric_arguments<Args...> && detail::scalar_formula<Lambda, sizeof...(Args)>
-  [[nodiscard]] constexpr detail::EvaluationType<Args...> operator()([[maybe_unused]] Args... args) const
+    requires detail::evaluates<Lambda, Args...>
+  [[nodiscard]] constexpr detail::Evaluated<Lambda, detail::DataNumber<Args...>> operator()(
+    [[maybe_unused]] const Args &...args) const
   {
     static_cast<void>(lambda_);
-    if constexpr (detail::SignatureOf<Lambda>::components) {
+    using Formula = detail::SignatureOf<Lambda>;
+    if constexpr (Formula::matrices) {
+      std::abort();// STUB(#17)
+    }
+    if constexpr (detail::Results<typename Formula::Result>::parts::size > 1) {
+      std::abort();// STUB(#16)
+    }
+    if constexpr (detail::vector_symbol<typename Formula::Result>) {
+      std::abort();// STUB(#15)
+    }
+    if constexpr (Formula::components) {
       std::abort();// STUB(#14)
     }
     std::abort();// STUB(#6)
   }
+
+  /// @brief Evaluates the formula and writes the results into memory of the caller.
+  ///
+  /// The arguments come first, as for `operator()`, and then one output for each
+  /// result, in the order of the `std::tuple` that the lambda returns. The class
+  /// lists the outputs that each result takes. A wrong number of outputs, a wrong
+  /// size or another number type than the one the call computes in does not compile.
+  ///
+  /// The work for all results is shared: ask for everything that you need from one
+  /// state in one call. The call allocates nothing, so in a loop over many states it
+  /// reuses the outputs. They may be views into larger arrays, such as a column of a
+  /// matrix that holds the results of all cells of a mesh.
+  ///
+  /// **The outputs must not overlap** each other or the arguments. Fluxion does not
+  /// check this, and may write a result before it has read all arguments.
+  ///
+  /// @code
+  /// double pressure = 0.0;
+  /// std::array<double, 3> potentials{};
+  /// state.into(300.0, amounts, pressure, potentials);
+  /// @endcode
+  ///
+  /// @param args One argument for each parameter of the lambda that is not an
+  /// `Index`, then one output for each result.
+  template<class... Args>
+    requires detail::writes<Lambda, void, 0, Args...>
+  constexpr void into(Args &&...args) const
+  {
+    static_cast<void>(std::forward_as_tuple(lambda_, std::forward<Args>(args)...));
+    if constexpr (detail::SignatureOf<Lambda>::matrices) {
+      std::abort();// STUB(#17)
+    }
+    std::abort();// STUB(#16)
+  }
+
+  /// @brief Computes in advance what depends only on the first arguments, such as parameters read from a file.
+  ///
+  /// The result is called with the remaining arguments, and gives the same as a
+  /// call of this function with all of them, apart from rounding.
+  ///
+  /// It works for any number of leading arguments, so it also covers fixing the
+  /// temperature and varying the composition. Put the arguments that change least
+  /// often first in the lambda.
+  ///
+  /// **The values are copied.** The result holds the numbers that it needs, so the
+  /// data that a view refers to may change or be gone afterwards, without effect on
+  /// it. A table is referred to, as everywhere, and a temporary one does not compile.
+  /// The size of the result is known while compiling; for large data, put it on the
+  /// heap yourself.
+  ///
+  /// The number type is chosen by the arguments here, as for `operator()`. The
+  /// remaining arguments have to convert to it.
+  ///
+  /// @code
+  /// const std::array<double, 3> heat_capacity = read_heat_capacities();
+  /// const auto enthalpy_at = enthalpy.bind(heat_capacity);
+  /// const double result = enthalpy_at(300.0, amounts);
+  /// @endcode
+  ///
+  /// @param args The first arguments, at least one, as for `operator()`.
+  /// @return The function of the remaining arguments.
+  template<class... Args>
+    requires(sizeof...(Args) != 0) && detail::takes_data_at<Lambda, void, 0, Args...>
+  [[nodiscard]] constexpr BoundFunction<Function, detail::DataNumber<Args...>, sizeof...(Args)> bind(
+    [[maybe_unused]] const Args &...args) const
+  {
+    static_cast<void>(lambda_);
+    std::abort();// STUB(#31)
+  }
+
+  /// @brief Rejects a temporary table, which would be gone before the result is used.
+  /// @param args The same as for a table that has a name.
+  template<class... Args>
+    requires(sizeof...(Args) != 0) && detail::takes_data_at<Lambda, void, 0, std::remove_cvref_t<Args>...>
+              && (detail::temporary_table<Args> || ...)
+  void bind(Args &&...args) const = delete;
 
   /// @brief Inserts expressions into the formula.
   ///
@@ -583,16 +1032,15 @@ public:
   /// The indices of the formula are its own: they do not clash with indices
   /// in the arguments, as in `f(x(i))`.
   ///
-  /// With numbers only, the call evaluates instead. With numbers and tables only,
-  /// it will do so too, but does not compile yet, see the class. `f(Expr{ 2 })` and
+  /// With numbers and tables only, the call evaluates instead. `f(Expr{ 2 })` and
   /// `norm(Vec<3>{ feed })` are constant expressions, with the lifetime and the size
   /// limit that `Expr` describes. If one is too large, make one of the values a
   /// parameter of the lambda.
   /// @param args One argument for each parameter of the lambda that is not an
   /// `Index`, at least one of them an `Expr`, a `Vec` or a `Mat`.
-  /// @return The formula: a `Vec` or a `Mat` if the lambda returns one, and an
-  /// `Expr` otherwise. It belongs to the function whose variables are in `args`,
-  /// or is a constant if there are none.
+  /// @return The formula: a `Vec` or a `Mat` if the lambda returns one, a `std::tuple`
+  /// if it returns one, with an `Expr` for each number in it, and an `Expr` otherwise. It belongs to the function whose
+  /// variables are in `args`, or is a constant if there are none.
   /// @throws expression_error if the arguments belong to different functions,
   /// or if inserting them makes a mistake, as listed for `Expr`.
   template<class... Args>
@@ -604,6 +1052,9 @@ public:
     using Formula = detail::SignatureOf<Lambda>;
     if constexpr (Formula::matrices) {
       std::abort();// STUB(#17)
+    }
+    if constexpr (detail::Results<typename Formula::Result>::parts::size > 1) {
+      std::abort();// STUB(#16)
     }
     if constexpr (detail::vector_symbol<typename Formula::Result>) {
       std::abort();// STUB(#15)
@@ -622,6 +1073,71 @@ public:
 
 private:
   [[no_unique_address]] Lambda lambda_;
+};
+
+/// @brief The function of the remaining arguments that `f.bind(...)` returns.
+///
+/// `decltype` gives a `const` type for a `constexpr` function, and `Bound` removes
+/// the `const`, so that the type is the one that `bind` returns.
+///
+/// @code
+/// class Mixture
+/// {
+///   fluxion::Bound<decltype(enthalpy), double, 1> enthalpy_;  // with the heat capacities bound
+/// public:
+///   explicit Mixture(std::span<const double, 3> heat_capacity) : enthalpy_{ enthalpy.bind(heat_capacity) } {}
+/// };
+/// @endcode
+///
+/// @tparam F The type of the function, also `const`, as `decltype` gives it for a `constexpr` variable.
+/// @tparam Number The number type that the bound arguments chose.
+/// @tparam Count The number of bound arguments.
+template<class F, class Number, std::size_t Count> using Bound = BoundFunction<std::remove_cv_t<F>, Number, Count>;
+
+/// @brief The definition of `BoundFunction` for a `Function`.
+///
+/// @code
+/// const auto enthalpy_at = enthalpy.bind(heat_capacity);
+/// double result = 0.0;
+/// enthalpy_at.into(300.0, amounts, result);
+/// @endcode
+///
+/// @tparam Lambda The type of the lambda of the function.
+/// @tparam Settings The options of the function.
+/// @tparam Number The number type that it computes in.
+/// @tparam Count The number of arguments that are fixed.
+template<class Lambda, Options Settings, class Number, std::size_t Count>
+class BoundFunction<Function<Lambda, Settings>, Number, Count>
+{
+public:
+  /// @brief Evaluates the formula with the bound arguments and these.
+  ///
+  /// The arguments are the same as for `Function::operator()`, and each has to
+  /// convert to `Number`. Only the work that depends on them is left.
+  /// @param args One argument for each remaining parameter of the lambda that is not an `Index`.
+  /// @return The values, in `Number`.
+  template<class... Args>
+    requires detail::takes_data_at<Lambda, Number, Count, Args...>
+             && (Count + sizeof...(Args) == detail::SignatureOf<Lambda>::size)
+  [[nodiscard]] constexpr detail::Evaluated<Lambda, Number> operator()([[maybe_unused]] const Args &...args) const
+  {
+    static_cast<void>(this);
+    std::abort();// STUB(#31)
+  }
+
+  /// @brief Evaluates the formula with the bound arguments and these, and writes the results into memory of the
+  /// caller.
+  ///
+  /// The same as `Function::into`, with the remaining arguments.
+  /// @param args One argument for each remaining parameter of the lambda that is
+  /// not an `Index`, then one output for each result.
+  template<class... Args>
+    requires detail::writes<Lambda, Number, Count, Args...>
+  constexpr void into(Args &&...args) const
+  {
+    static_cast<void>(std::forward_as_tuple(*this, std::forward<Args>(args)...));
+    std::abort();// STUB(#31)
+  }
 };
 
 /// @brief Makes a function from a formula that is written as a lambda.

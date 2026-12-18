@@ -101,3 +101,31 @@ fluxion_add_example(
   LIBRARIES
   fluxion::fluxion
   STUBBED)
+fluxion_add_example(
+  ideal_gas_example
+  SOURCES
+  ideal_gas_example.cpp
+  LIBRARIES
+  fluxion::fluxion
+  STUBBED)
+fluxion_add_example(
+  mesh_example
+  SOURCES
+  mesh_example.cpp
+  LIBRARIES
+  fluxion::fluxion
+  STUBBED)
+fluxion_add_example(
+  matrix_example
+  SOURCES
+  matrix_example.cpp
+  LIBRARIES
+  fluxion::fluxion
+  STUBBED)
+fluxion_add_example(
+  bind_example
+  SOURCES
+  bind_example.cpp
+  LIBRARIES
+  fluxion::fluxion
+  STUBBED)
