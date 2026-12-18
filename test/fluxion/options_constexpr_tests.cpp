@@ -38,7 +38,9 @@ const suite<"options_constexpr"> options_constexpr_suite = [] {
     STATIC_EXPECT(!valid_costs(OperationCosts{ .tanh = std::numeric_limits<double>::infinity() }));
     STATIC_EXPECT(!valid_costs(OperationCosts{ .exp = std::numeric_limits<double>::quiet_NaN() }));
     constexpr std::array invalid{
-      OperationCosts{ .cbrt = -1 }, OperationCosts{ .expm1 = -1 }, OperationCosts{ .log1p = -1 }
+      OperationCosts{ .cbrt = -1 },
+      OperationCosts{ .expm1 = -1 },
+      OperationCosts{ .log1p = -1 },
     };
     STATIC_EXPECT(std::ranges::none_of(invalid, valid_costs));
   };

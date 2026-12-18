@@ -27,9 +27,11 @@ const suite<"indexed"> indexed_suite = [] {
       expect(
         throws<expression_error>([entry] { static_cast<void>(Table<2>{ [entry](std::size_t) { return entry; } }); }));
     }
-    | std::array{ std::numeric_limits<double>::infinity(),
+    | std::array{
+        std::numeric_limits<double>::infinity(),
         -std::numeric_limits<double>::infinity(),
-        std::numeric_limits<double>::quiet_NaN() };
+        std::numeric_limits<double>::quiet_NaN(),
+      };
 
   tag("fn:fluxion::Table::operator()") / "a position outside the table is a mistake"_test = [] {
     const Table<2, 3> table{ { 1, 2, 3 }, { 4, 5, 6 } };

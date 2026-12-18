@@ -136,7 +136,8 @@ namespace detail {
   /// @return Whether all of them can be used.
   [[nodiscard]] constexpr bool valid_costs(const OperationCosts &costs) noexcept
   {
-    const std::array values{ costs.add,
+    const std::array values{
+      costs.add,
       costs.multiply,
       costs.divide,
       costs.select,
@@ -156,7 +157,8 @@ namespace detail {
       costs.atan,
       costs.sinh,
       costs.cosh,
-      costs.tanh };
+      costs.tanh,
+    };
     static_assert(sizeof(values) == sizeof(OperationCosts), "every cost has to be checked");
     // A NaN fails both comparisons
     return std::ranges::all_of(

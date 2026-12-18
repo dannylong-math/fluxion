@@ -542,8 +542,9 @@ public:
   ///
   /// The formula is built and simplified while compiling, so a mistake in it is
   /// a compile error. At run time only its arithmetic is left: nothing is
-  /// allocated, and the arguments are not checked. Values outside the domain of
-  /// the formula give infinity or NaN, as in `<cmath>`.
+  /// allocated, and the arguments are not checked. Outside the domain that the
+  /// formula states with `assume`, the result is unspecified, see `domain.hpp`;
+  /// `in_domain` checks the arguments.
   ///
   /// The call does not compile if it needs more scratch memory than the options
   /// allow, or if the number type lacks a function that the formula needs.
@@ -564,6 +565,48 @@ public:
     std::abort();// STUB(#6)
   }
 
+  /// @brief Checks whether numbers are in the domain that the formula states with `assume`.
+  ///
+  /// A call does not check its arguments, and gives an unspecified result outside
+  /// the domain, see `domain.hpp`. This checks them instead, for tests, debug builds
+  /// and data from outside the program. It checks every fact of the formula where
+  /// it applies, see `assume`: also those of the functions inserted into it, one in
+  /// a value of `select` only where that value is chosen, and one with an `Index`
+  /// for every value of it. A formula without facts accepts every argument.
+  ///
+  /// It takes the same arguments as a call with numbers, and computes in the same
+  /// type, see the call operator. That type must have comparisons that give a `bool`,
+  /// so check SIMD numbers one lane at a time, with their `value_type`. An equality holds
+  /// within the tolerance that `assume` defines: the square root of the machine
+  /// epsilon of that type, times the sum of the absolute values of the terms of both
+  /// sides. So `sum(x) == 1` accepts fractions whose sum is off by rounding, but not
+  /// by 1e-6 in `double`, and no equality with an infinite or NaN term holds. For a
+  /// class without `std::numeric_limits`, the epsilon is that of the floating-point
+  /// type that its constants are made from.
+  ///
+  /// It computes the two sides of each fact, so it takes about as long as a call.
+  /// It throws only if the operations of the number type do. A NaN argument fails
+  /// every fact that depends on it, also one with `!=`.
+  ///
+  /// @code
+  /// constexpr auto root = function([](Expr x) {
+  ///   assume(x >= 0);
+  ///   return sqrt(x);
+  /// });
+  /// const bool valid = root.in_domain(-1.0);  // false
+  /// @endcode
+  ///
+  /// @param args One number for each parameter of the lambda that is not an `Index`.
+  /// @return Whether every fact holds for them.
+  template<class... Args>
+    requires detail::numeric_arguments<Args...> && std::invocable<const Function &, Args...>
+             && std::totally_ordered<detail::EvaluationType<Args...>>
+  [[nodiscard]] constexpr bool in_domain([[maybe_unused]] Args... args) const
+  {
+    static_cast<void>(lambda_);
+    std::abort();// STUB(#22)
+  }
+
   /// @brief Inserts expressions into the formula.
   ///
   /// The formula is built with its own variables, and then the arguments
@@ -572,8 +615,14 @@ public:
   /// number, another formula or repeated: if `f` returns `diff(x * y, x)`,
   /// then `f(z, z)` is `z`.
   ///
-  /// Only the formula is inserted, not the options of this function: the ones
-  /// of the function that is called with numbers apply to all of its formula.
+  /// Only the formula is inserted, as written, together with its facts, which
+  /// become facts about the arguments, see `assume`. Its equalities are never
+  /// applied to the formula that is inserted: the function that is called with
+  /// numbers applies them, after its own derivatives. So if `g` assumes
+  /// `simplex(x)`, `gradient(g(t, y), y)` is the gradient of the formula of `g` as
+  /// written, not of one in which `sum(y)` was already replaced by 1. The options
+  /// of this function are not inserted: the ones of the function that is called
+  /// with numbers apply to all of its formula.
   ///
   /// For a `Vec`, the argument is a `Vec` or a `Table` of the same size, and for a
   /// `Mat` a `Mat` or a `Table`. So a function of a composition also gives the one for a

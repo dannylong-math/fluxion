@@ -342,8 +342,9 @@ private:
   [[nodiscard]] static constexpr std::size_t in_range(integer_number auto position, std::size_t extent)
   {
     if (std::cmp_less(position, 0) || std::cmp_greater_equal(position, extent)) {
-      throw expression_error{ "subscript " + std::to_string(position) + " is out of range for a size of "
-                              + std::to_string(extent) };
+      throw expression_error{
+        "subscript " + std::to_string(position) + " is out of range for a size of " + std::to_string(extent),
+      };
     }
     return static_cast<std::size_t>(position);
   }
