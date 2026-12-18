@@ -1,0 +1,317 @@
+#ifndef FLUXION_FUNCTIONS_HPP
+#define FLUXION_FUNCTIONS_HPP
+
+/// @file
+/// @brief Math functions of expressions.
+///
+/// Inside a lambda they need no `fluxion::` and no `using`, because they are
+/// found by the type of their argument: `exp(-x)`. A call with only numbers,
+/// such as `exp(2.0)`, is the one from `<cmath>`: it gives a `double`, and may
+/// not compile in a formula, because that is evaluated while compiling.
+/// `exp(Expr{ 2 })` is a constant that is computed in the number type of the
+/// call; `Expr` describes how long constants are valid and how large they can be.
+///
+/// All functions are real functions, with angles in radians. They are
+/// simplified as such: `log(exp(x))` is `x`. At run time, an argument outside
+/// the domain gives what the function of the number type gives, such as NaN.
+///
+/// The functions throw `expression_error` for the mistakes listed for `Expr`,
+/// such as a number outside the domain. They do not check a constant that is
+/// itself a formula, such as `1 - exp(Expr{ 2 })`.
+
+#include <fluxion/expr.hpp>
+
+#include <cstdlib>
+
+namespace fluxion {
+
+/// @brief Square root.
+///
+/// @code
+/// constexpr auto root = function([](Expr x) { return sqrt(x); });
+/// const double result = root(9.0);  // 3.0
+/// @endcode
+///
+/// @param x The argument, 0 or greater.
+/// @return The square root, 0 or greater.
+/// @throws expression_error if `x` is a negative number.
+[[nodiscard]] constexpr Expr sqrt([[maybe_unused]] Expr x)
+{
+  std::abort();// STUB(#8)
+}
+
+/// @brief Cube root, also of a negative number.
+///
+/// This is not the same as `pow(x, Expr{ 1 } / 3)`, which is NaN for a negative x.
+/// Fluxion replaces neither by the other, also not inside a larger power such as
+/// `pow(cbrt(x), 2)`, unless it knows that x is not negative.
+///
+/// `cbrt(pow(x, 3))` and `pow(cbrt(x), 3)` are `x`. The derivative is
+/// `1 / (3 * pow(cbrt(x), 2))`, which is infinite at x = 0.
+///
+/// @code
+/// constexpr auto root = function([](Expr x) { return cbrt(x); });
+/// const double result = root(-8.0);  // -2.0
+/// @endcode
+///
+/// @param x The argument, any real number.
+/// @return The real cube root, with the sign of `x`.
+[[nodiscard]] constexpr Expr cbrt([[maybe_unused]] Expr x)
+{
+  std::abort();// STUB(#8)
+}
+
+/// @brief Raises an expression to a power.
+///
+/// `x^0` is 1, also for x = 0. Write a fractional exponent as `Expr{ 1 } / 3`,
+/// because C++ computes `1 / 3` as the integer 0. As in `<cmath>`, a negative
+/// base with an exponent that is not an integer gives NaN at run time. Use `cbrt`
+/// for the cube root of a number that can be negative.
+///
+/// A number to the power of an exact integer is computed at once, like the
+/// product it stands for: `pow(Expr{ 2 }, 10)` is the exact 1024. An exact power
+/// that overflows is a mistake, and is never rounded to a `double` instead: write
+/// `pow(Expr{ 10.0 }, 30)` for a `double`. With any other exponent the power
+/// stays a formula, as in `pow(2, Expr{ 1 } / 3)`.
+///
+/// @code
+/// constexpr auto cube = function([](Expr x) { return pow(x, 3); });
+/// const double result = cube(2.0);  // 8.0
+/// @endcode
+///
+/// @param base The base: an expression, or a number if the exponent is an expression.
+/// @param exponent The exponent: a number or an expression.
+/// @return `base` to the power of `exponent`.
+/// @throws expression_error if both are numbers and the base is 0 with a
+/// negative exponent, or negative with an exponent that is not an integer; if
+/// the power is computed at once and its exact value overflows, as in
+/// `pow(Expr{ 10 }, 30)`, or its `double` value is infinite; or for another
+/// mistake, as listed for `Expr`.
+template<class Base, class Exponent>
+  requires detail::symbolic_arguments<Base, Exponent>
+[[nodiscard]] constexpr Expr pow([[maybe_unused]] Base base, [[maybe_unused]] Exponent exponent)
+{
+  std::abort();// STUB(#8)
+}
+
+/// @brief The exponential function, e to the power of x.
+///
+/// @code
+/// constexpr auto decay = function([](Expr t) { return exp(-t); });
+/// const double result = decay(0.0);  // 1.0
+/// @endcode
+///
+/// @param x The exponent.
+/// @return The exponential.
+[[nodiscard]] constexpr Expr exp([[maybe_unused]] Expr x)
+{
+  std::abort();// STUB(#8)
+}
+
+/// @brief The exponential function minus 1, accurate also for x near 0.
+///
+/// There, `exp(x) - 1` loses digits, because `exp(x)` is rounded to a number near 1.
+/// Fluxion keeps the accuracy: it never rewrites `expm1(x)` to `exp(x) - 1`. The
+/// opposite does not happen either, so write `expm1(x)` where x can be small.
+///
+/// `expm1(log1p(x))` is not simplified to `x`, because it is NaN for x < -1. The
+/// opposite, `log1p(expm1(x))`, is `x`.
+///
+/// @code
+/// constexpr auto growth = function([](Expr rate) { return expm1(rate); });
+/// const double result = growth(1.0e-20);  // 1.0e-20, where exp(rate) - 1 gives 0.0
+/// @endcode
+///
+/// @param x The exponent.
+/// @return The exponential minus 1.
+[[nodiscard]] constexpr Expr expm1([[maybe_unused]] Expr x)
+{
+  std::abort();// STUB(#8)
+}
+
+/// @brief Natural logarithm.
+///
+/// @code
+/// constexpr auto logarithm = function([](Expr x) { return log(x); });
+/// const double result = logarithm(1.0);  // 0.0
+/// @endcode
+///
+/// @param x The argument, greater than 0.
+/// @return The logarithm to base e.
+/// @throws expression_error if `x` is a number that is 0 or negative.
+[[nodiscard]] constexpr Expr log([[maybe_unused]] Expr x)
+{
+  std::abort();// STUB(#8)
+}
+
+/// @brief Natural logarithm of 1 + x, accurate also for x near 0.
+///
+/// There, `log(1 + x)` loses digits, because `1 + x` is rounded to a number near 1.
+/// Fluxion keeps the accuracy: it never rewrites `log1p(x)` to `log(1 + x)`. The
+/// opposite does not happen either, so write `log1p(x)` where x can be small.
+///
+/// `log1p(expm1(x))` is `x`. The opposite, `expm1(log1p(x))`, is not simplified,
+/// because it is NaN for x < -1.
+///
+/// @code
+/// constexpr auto log_growth = function([](Expr growth) { return log1p(growth); });
+/// const double result = log_growth(1.0e-20);  // 1.0e-20, where log(1 + growth) gives 0.0
+/// @endcode
+///
+/// @param x The argument, greater than -1.
+/// @return The logarithm of 1 + x to base e.
+/// @throws expression_error if `x` is a number that is -1 or less.
+[[nodiscard]] constexpr Expr log1p([[maybe_unused]] Expr x)
+{
+  std::abort();// STUB(#8)
+}
+
+/// @brief x * log(x), with its limit 0 at x = 0.
+///
+/// Written as a product, the value at 0 would be NaN. The derivative is
+/// `log(x) + 1`, which is minus infinity there.
+///
+/// @code
+/// constexpr auto entropy = function([](Expr x) { return -xlogx(x) - xlogx(1 - x); });
+/// const double result = entropy(0.0);  // 0.0
+/// @endcode
+///
+/// @param x The argument, 0 or greater.
+/// @return The product; 0 for x = 0.
+/// @throws expression_error if `x` is a negative number.
+[[nodiscard]] constexpr Expr xlogx([[maybe_unused]] Expr x)
+{
+  std::abort();// STUB(#8)
+}
+
+/// @brief Sine.
+///
+/// @code
+/// constexpr auto wave = function([](Expr t) { return sin(t); });
+/// const double result = wave(0.0);  // 0.0
+/// @endcode
+///
+/// @param x The angle in radians.
+/// @return The sine.
+[[nodiscard]] constexpr Expr sin([[maybe_unused]] Expr x)
+{
+  std::abort();// STUB(#8)
+}
+
+/// @brief Cosine.
+///
+/// @code
+/// constexpr auto wave = function([](Expr t) { return cos(t); });
+/// const double result = wave(0.0);  // 1.0
+/// @endcode
+///
+/// @param x The angle in radians.
+/// @return The cosine.
+[[nodiscard]] constexpr Expr cos([[maybe_unused]] Expr x)
+{
+  std::abort();// STUB(#8)
+}
+
+/// @brief Tangent.
+///
+/// @code
+/// constexpr auto slope = function([](Expr angle) { return tan(angle); });
+/// const double result = slope(0.0);  // 0.0
+/// @endcode
+///
+/// @param x The angle in radians.
+/// @return The tangent.
+[[nodiscard]] constexpr Expr tan([[maybe_unused]] Expr x)
+{
+  std::abort();// STUB(#8)
+}
+
+/// @brief Inverse sine.
+///
+/// @code
+/// constexpr auto angle = function([](Expr height) { return asin(height); });
+/// const double result = angle(0.0);  // 0.0
+/// @endcode
+///
+/// @param x The sine, from -1 to 1.
+/// @return The angle in radians, from -pi/2 to pi/2.
+/// @throws expression_error if `x` is a number outside -1 to 1.
+[[nodiscard]] constexpr Expr asin([[maybe_unused]] Expr x)
+{
+  std::abort();// STUB(#8)
+}
+
+/// @brief Inverse cosine.
+///
+/// @code
+/// constexpr auto angle = function([](Expr width) { return acos(width); });
+/// const double result = angle(1.0);  // 0.0
+/// @endcode
+///
+/// @param x The cosine, from -1 to 1.
+/// @return The angle in radians, from 0 to pi.
+/// @throws expression_error if `x` is a number outside -1 to 1.
+[[nodiscard]] constexpr Expr acos([[maybe_unused]] Expr x)
+{
+  std::abort();// STUB(#8)
+}
+
+/// @brief Inverse tangent.
+///
+/// @code
+/// constexpr auto angle = function([](Expr slope) { return atan(slope); });
+/// const double result = angle(0.0);  // 0.0
+/// @endcode
+///
+/// @param x The tangent.
+/// @return The angle in radians, from -pi/2 to pi/2.
+[[nodiscard]] constexpr Expr atan([[maybe_unused]] Expr x)
+{
+  std::abort();// STUB(#8)
+}
+
+/// @brief Hyperbolic sine.
+///
+/// @code
+/// constexpr auto odd_part = function([](Expr x) { return sinh(x); });
+/// const double result = odd_part(0.0);  // 0.0
+/// @endcode
+///
+/// @param x The argument.
+/// @return The hyperbolic sine.
+[[nodiscard]] constexpr Expr sinh([[maybe_unused]] Expr x)
+{
+  std::abort();// STUB(#8)
+}
+
+/// @brief Hyperbolic cosine.
+///
+/// @code
+/// constexpr auto chain = function([](Expr x) { return cosh(x); });
+/// const double result = chain(0.0);  // 1.0
+/// @endcode
+///
+/// @param x The argument.
+/// @return The hyperbolic cosine.
+[[nodiscard]] constexpr Expr cosh([[maybe_unused]] Expr x)
+{
+  std::abort();// STUB(#8)
+}
+
+/// @brief Hyperbolic tangent.
+///
+/// @code
+/// constexpr auto step = function([](Expr x) { return tanh(x); });
+/// const double result = step(0.0);  // 0.0
+/// @endcode
+///
+/// @param x The argument.
+/// @return The hyperbolic tangent, from -1 to 1.
+[[nodiscard]] constexpr Expr tanh([[maybe_unused]] Expr x)
+{
+  std::abort();// STUB(#8)
+}
+
+}// namespace fluxion
+
+#endif
