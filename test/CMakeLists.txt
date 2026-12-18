@@ -49,7 +49,9 @@ fluxion_add_test(
   fluxion/expr_constexpr_tests.cpp
   fluxion/function_constexpr_tests.cpp
   fluxion/number_constexpr_tests.cpp
+  fluxion/options_constexpr_tests.cpp
   fluxion/print_constexpr_tests.cpp
+  fluxion/simd_constexpr_tests.cpp
   build_rules/constexpr_steps_constexpr_tests.cpp
   LIBRARIES
   fluxion::fluxion)
@@ -63,7 +65,9 @@ fluxion_add_test(
   fluxion/expr_constexpr_tests.cpp
   fluxion/function_constexpr_tests.cpp
   fluxion/number_constexpr_tests.cpp
+  fluxion/options_constexpr_tests.cpp
   fluxion/print_constexpr_tests.cpp
+  fluxion/simd_constexpr_tests.cpp
   build_rules/constexpr_steps_constexpr_tests.cpp
   LIBRARIES
   fluxion::fluxion

@@ -6,6 +6,7 @@
 
 #include <fluxion/expr.hpp>
 #include <fluxion/function.hpp>
+#include <fluxion/options.hpp>
 
 #include <concepts>
 #include <cstdlib>
@@ -55,9 +56,9 @@ namespace fluxion {
 /// @param function The function.
 /// @param names Either nothing, or one name for each parameter of the lambda.
 /// @return The text.
-template<class Lambda, std::convertible_to<std::string_view>... Names>
+template<class Lambda, Options Settings, std::convertible_to<std::string_view>... Names>
   requires(sizeof...(Names) == 0 || detail::takes_arguments<Lambda, sizeof...(Names)>)
-[[nodiscard]] constexpr std::string to_string([[maybe_unused]] const Function<Lambda> &function,
+[[nodiscard]] constexpr std::string to_string([[maybe_unused]] const Function<Lambda, Settings> &function,
   [[maybe_unused]] const Names &...names)
 {
   std::abort();// STUB(#9)
