@@ -816,7 +816,8 @@ namespace detail {
 /// `constexpr Table` that is not `static` is gone at the end of its scope, also
 /// if a bound function that refers to it is returned from there. A bound function
 /// refers to no other data of the caller. It can be copied, and its calls may run
-/// at the same time in several threads.
+/// at the same time in several threads and under any execution policy, as those of
+/// a `Function` may.
 ///
 /// A call computes in the type that the bound arguments and its own arguments
 /// choose together, as if all were passed to the function: the values that it
@@ -864,6 +865,24 @@ template<class F, class... Fixed> class BoundFunction;
 ///
 /// It holds no data and can be copied freely. Calls may run at the same time
 /// in several threads.
+///
+/// **Many points**, such as the cells of a mesh, are evaluated by a loop of the
+/// caller, one call for each point. Write it as a standard algorithm with the
+/// execution policy of your choice. A function is an ordinary callable, so
+/// `std::transform(std::execution::par, t.begin(), t.end(), p.begin(), f)`
+/// evaluates `f` at each `t`, and `std::for_each` over `std::views::iota(0uz, cells)`
+/// calls `into` for each cell. With a SIMD number type, each call computes a point
+/// in each lane, and the loop runs over groups of points.
+///
+/// A call takes no policy itself. Its sums over components are computed in the
+/// call, on one thread, in an order that Fluxion chooses. So a policy decides only
+/// which thread computes which point, never the result of a point.
+///
+/// A call with numbers allocates nothing, takes no lock and throws no exception, so
+/// it is safe under every policy, also `par_unseq`, as long as the functions of its
+/// number type are; see `MathOverrides`. An exception in an algorithm with a policy
+/// ends the program, through `std::terminate`. So where `view<N>` could find a wrong
+/// size, check the sizes before the loop.
 ///
 /// @code
 /// constexpr auto square = function([](Expr x) { return x * x; });

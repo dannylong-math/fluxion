@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstddef>
+#include <execution>
 #include <limits>
 
 namespace {
@@ -12,7 +13,26 @@ using namespace boost::ut;
 using fluxion::expression_error;
 using fluxion::Table;
 
+// Halves add up exactly in any order, so every policy gives the same sum
+constexpr std::size_t halves_size = 1001;
+constexpr double half = 0.5;
+constexpr double halves_sum = 500.5;
+constexpr double halves_dot = 250.25;
+constexpr Table<halves_size> halves{ [](std::size_t) { return half; } };
+
+template<class Policy> bool adds_up(const Policy &policy)
+{ return sum(policy, halves) == halves_sum && dot(policy, halves, halves) == halves_dot; }
+
 const suite<"indexed"> indexed_suite = [] {
+  tag("fn:fluxion::sum") / tag("fn:fluxion::dot") / "every policy adds up a table at run time"_test = [] {
+    expect(adds_up(std::execution::seq));
+    expect(adds_up(std::execution::unseq));
+    expect(adds_up(std::execution::par));
+    expect(adds_up(std::execution::par_unseq));
+    expect(sum(halves) == halves_sum);
+    expect(dot(halves, halves) == halves_dot);
+  };
+
   tag("fn:fluxion::Table::Table") / "the number of entries has to match"_test = [] {
     expect(throws<expression_error>([] { static_cast<void>(Table<3>{ 1, 2 }); }));
     expect(throws<expression_error>([] { static_cast<void>(Table<3>{ 1, 2, 3, 4 }); }));

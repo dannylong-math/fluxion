@@ -7,6 +7,7 @@
 #include <array>
 #include <concepts>
 #include <cstddef>
+#include <execution>
 #include <span>
 #include <type_traits>
 #include <utility>
@@ -76,6 +77,22 @@ concept dots = requires(const Lhs &lhs, const Rhs &rhs) {
   { dot(lhs, rhs) } -> std::same_as<Result>;
 };
 
+template<class Result, class Policy, class Lhs, class Rhs>
+concept dots_with_policy = requires(const Policy &policy, const Lhs &lhs, const Rhs &rhs) {
+  { dot(policy, lhs, rhs) } -> std::same_as<Result>;
+};
+
+// A policy has no effect while compiling, so every policy gives the same sums there
+constexpr std::size_t ones_size = 13;// enough for std::reduce to group the additions, with some left over
+constexpr double ones_sum = 13.0;
+constexpr Table<ones_size> ones{ [](std::size_t) { return 1; } };
+
+template<class Policy> constexpr bool adds_up(const Policy &policy)
+{
+  return sum(policy, covolume) == total_covolume && dot(policy, feed, covolume) == feed_covolume
+         && sum(policy, ones) == ones_sum && dot(policy, ones, ones) == ones_sum;
+}
+
 // A type without a reference stands for a temporary
 template<class Lhs, class Rhs>
 concept dots_with_temporary = requires { dot(std::declval<Lhs>(), std::declval<Rhs>()); };
@@ -142,6 +159,34 @@ const suite<"indexed_constexpr_table_use"> table_use_suite = [] {
 
   tag("fn:fluxion::dot")
     / "the product of two tables is a number"_test = [] { STATIC_EXPECT(dot(feed, covolume) == feed_covolume); };
+};
+
+const suite<"indexed_constexpr_policies"> policies_suite = [] {
+  tag("fn:fluxion::sum") / tag("fn:fluxion::dot") / "a policy has no effect while compiling"_test = [] {
+    STATIC_EXPECT(adds_up(std::execution::seq));
+    STATIC_EXPECT(adds_up(std::execution::unseq));
+    STATIC_EXPECT(adds_up(std::execution::par));
+    STATIC_EXPECT(adds_up(std::execution::par_unseq));
+  };
+
+  tag("fn:fluxion::sum") / "a policy comes first and is only for tables"_test = [] {
+    STATIC_EXPECT(sums<double, std::execution::parallel_policy, Table<3>>);
+    STATIC_EXPECT(sums<double, std::execution::sequenced_policy, Table<1>>);
+    STATIC_EXPECT(!sums<double, int, Table<3>>);
+    STATIC_EXPECT(!sums<double, Table<3>, std::execution::parallel_policy>);
+    STATIC_EXPECT(!sums<Expr, std::execution::parallel_policy, Vec<3>>);
+    STATIC_EXPECT(!sums<double, std::execution::parallel_policy, Table<2, 3>>);
+  };
+};
+
+const suite<"indexed_constexpr_policy_dot"> policy_dot_suite = [] {
+  tag("fn:fluxion::dot") / "a policy comes first and is only for two tables of one size"_test = [] {
+    STATIC_EXPECT(dots_with_policy<double, std::execution::parallel_unsequenced_policy, Table<3>, Table<3>>);
+    STATIC_EXPECT(!dots_with_policy<double, int, Table<3>, Table<3>>);
+    STATIC_EXPECT(!dots_with_policy<Expr, std::execution::parallel_policy, Vec<3>, Table<3>>);
+    STATIC_EXPECT(!dots_with_policy<Expr, std::execution::parallel_policy, Table<3>, Vec<3>>);
+    STATIC_EXPECT(!dots_with_policy<double, std::execution::parallel_policy, Table<3>, Table<2>>);
+  };
 };
 
 const suite<"indexed_constexpr_subscripts"> subscripts_suite = [] {
