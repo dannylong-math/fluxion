@@ -12,7 +12,21 @@ using namespace boost::ut;
 using fluxion::expression_error;
 using fluxion::Table;
 
+// Inexact entries whose sum depends on the order, see indexed_constexpr_tests.cpp
+constexpr Table<8> cancelling{ 0.1, 0.7, 1e16, 0.3, -1e16, 0.9, 0.11, 0.13 };
+constexpr Table<8> ones{ [](std::size_t) { return 1; } };
+
 const suite<"indexed"> indexed_suite = [] {
+  tag("fn:fluxion::sum") / tag("fn:fluxion::dot")
+    / "a call at run time gives the constant to the last digit"_test = [] {
+    constexpr double constant_sum = sum(cancelling);
+    constexpr double constant_dot = dot(cancelling, ones);
+    const Table<8> entries = cancelling;
+    expect(sum(entries) == constant_sum);
+    expect(dot(entries, ones) == constant_dot);
+    expect(dot(ones, entries) == constant_dot);
+  };
+
   tag("fn:fluxion::Table::Table") / "the number of entries has to match"_test = [] {
     expect(throws<expression_error>([] { static_cast<void>(Table<3>{ 1, 2 }); }));
     expect(throws<expression_error>([] { static_cast<void>(Table<3>{ 1, 2, 3, 4 }); }));

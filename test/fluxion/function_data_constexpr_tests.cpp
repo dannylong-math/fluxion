@@ -9,6 +9,7 @@
 #include <array>
 #include <complex>
 #include <concepts>
+#include <execution>
 #include <span>
 #include <tuple>
 #include <type_traits>
@@ -71,6 +72,7 @@ template<class T> constexpr bool complete = requires { sizeof(T); };
 
 using DoubleBound = Bound<Enthalpy, Doubles>;
 using IntegerBound = Bound<Enthalpy, std::array<int, 3>>;
+using Parallel = std::execution::parallel_policy;
 }// namespace function_data_tests
 
 namespace {
@@ -193,6 +195,23 @@ const suite<"function_data_constexpr_bound_into"> bound_into_suite = [] {
     STATIC_EXPECT(!writes<IntegerBound, float, Floats>);
     STATIC_EXPECT(std::is_void_v<fluxion::detail::BoundNumber<Table<3>, int>>);
     STATIC_EXPECT(std::same_as<fluxion::detail::CallNumber<void, int>, double>);
+  };
+};
+
+// A call evaluates one point; the caller's loop over the points takes the policy
+const suite<"function_data_constexpr_policies"> policies_suite = [] {
+  tag("fn:fluxion::Function::operator()") / tag("fn:fluxion::Function::into") / tag("fn:fluxion::Function::bind")
+    / "a call takes no execution policy"_test = [] {
+    STATIC_EXPECT(rejects<Scalar, Parallel, double, double>);
+    STATIC_EXPECT(rejects<Norm, Parallel, Doubles>);
+    STATIC_EXPECT(!writes<Scalar, const Parallel &, double, double, double &>);
+    STATIC_EXPECT(!binds<Enthalpy, const Parallel &, Doubles>);
+  };
+
+  tag("fn:fluxion::BoundFunction::operator()") / tag("fn:fluxion::BoundFunction::into")
+    / "a bound call takes no execution policy"_test = [] {
+    STATIC_EXPECT(rejects<DoubleBound, Parallel, double, Doubles>);
+    STATIC_EXPECT(!writes<DoubleBound, const Parallel &, double, Doubles, double &>);
   };
 };
 }// namespace

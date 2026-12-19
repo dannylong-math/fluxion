@@ -76,6 +76,12 @@ concept dots = requires(const Lhs &lhs, const Rhs &rhs) {
   { dot(lhs, rhs) } -> std::same_as<Result>;
 };
 
+// Inexact entries whose sum depends on the order. From the first to the last, 1e16 swallows 0.1 + 0.7 and
+// 0.3, and only the last three entries are left; in groups, as std::reduce adds, the sum is 0.
+constexpr Table<8> cancelling{ 0.1, 0.7, 1e16, 0.3, -1e16, 0.9, 0.11, 0.13 };
+constexpr Table<8> ones{ [](std::size_t) { return 1; } };
+constexpr double cancelling_sum = (0.9 + 0.11) + 0.13;
+
 // A type without a reference stands for a temporary
 template<class Lhs, class Rhs>
 concept dots_with_temporary = requires { dot(std::declval<Lhs>(), std::declval<Rhs>()); };
@@ -142,6 +148,18 @@ const suite<"indexed_constexpr_table_use"> table_use_suite = [] {
 
   tag("fn:fluxion::dot")
     / "the product of two tables is a number"_test = [] { STATIC_EXPECT(dot(feed, covolume) == feed_covolume); };
+};
+
+const suite<"indexed_constexpr_table_order"> table_order_suite = [] {
+  // Relaxed, the same checks run at run time, so a constant and a call at run time give the same number
+  tag("fn:fluxion::sum") / "a table is added up from the first entry to the last"_test = [] {
+    STATIC_EXPECT(sum(cancelling) == cancelling_sum);
+  };
+
+  tag("fn:fluxion::dot") / "the products of two tables are added up from the first to the last"_test = [] {
+    STATIC_EXPECT(dot(cancelling, ones) == cancelling_sum);
+    STATIC_EXPECT(dot(ones, cancelling) == cancelling_sum);
+  };
 };
 
 const suite<"indexed_constexpr_subscripts"> subscripts_suite = [] {

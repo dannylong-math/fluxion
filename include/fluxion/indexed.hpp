@@ -7,6 +7,13 @@
 /// They are written as on paper. The mixing rule that sums x_i x_j a_ij over
 /// i and j is `sum(i, j, x(i) * x(j) * a(i, j))`, where `i` and `j` are parameters
 /// of the lambda. `Index` has the rules.
+///
+/// **Execution policies.** `sum` and `dot` of tables add up numbers. Here they
+/// add from the first entry to the last, with the same result while compiling
+/// and at run time. `<fluxion/execution.hpp>` adds overloads that take a policy
+/// of `<execution>` as their first argument, as the standard algorithms do. A sum
+/// in a formula takes none: it is computed in each call of the function, see
+/// `Function`.
 
 #include <fluxion/expr.hpp>
 #include <fluxion/number.hpp>
@@ -19,7 +26,7 @@
 #include <functional>
 #include <initializer_list>
 #include <limits>
-#include <numeric>
+#include <ranges>
 #include <span>
 #include <string>
 #include <type_traits>
@@ -584,7 +591,13 @@ template<std::size_t Size> [[nodiscard]] constexpr Expr sum([[maybe_unused]] Vec
   std::abort();// STUB(#11)
 }
 
-/// @brief Adds up the entries of a table.
+/// @brief Adds up the entries of a table, from the first to the last.
+///
+/// The order is fixed: ((t_0 + t_1) + t_2) + ..., as `std::ranges::fold_left`
+/// adds. So a constant and the same call at run time give the same number, to
+/// the last digit, unless options such as `-ffast-math` let the compiler reorder
+/// additions. `sum(policy, table)` of `<fluxion/execution.hpp>` adds up in parallel
+/// instead, in an unspecified order.
 ///
 /// @code
 /// constexpr Table<3> parts{ 1, 2, 3 };
@@ -666,7 +679,15 @@ template<std::size_t Size>
 /// @param rhs The vector.
 template<std::size_t Size> void dot(const Table<Size> &&lhs, Vec<Size> rhs) = delete;
 
-/// @brief Multiplies two tables entry by entry and adds up the products.
+/// @brief Multiplies two tables entry by entry and adds up the products, from the first to the last.
+///
+/// The order is fixed: ((l_0 r_0 + l_1 r_1) + l_2 r_2) + .... Each product is
+/// rounded before it is added, so a constant and the same call at run time give
+/// the same number, to the last digit. The exception is a compiler that contracts
+/// a product and a sum into one fused multiply-add at run time, as GCC does by
+/// default on processors that have one; `-ffp-contract=off` prevents it.
+/// `dot(policy, lhs, rhs)` of `<fluxion/execution.hpp>` adds up in parallel
+/// instead, in an unspecified order.
 ///
 /// @code
 /// constexpr Table<3> feed{ 0.5, 0.25, 0.25 };
@@ -679,8 +700,10 @@ template<std::size_t Size> void dot(const Table<Size> &&lhs, Vec<Size> rhs) = de
 /// @return The sum of the products, which is a number and can be used anywhere.
 template<std::size_t Size> [[nodiscard]] constexpr double dot(const Table<Size> &lhs, const Table<Size> &rhs)
 {
-  const std::span left{ lhs.data(), Size };
-  return std::transform_reduce(left.begin(), left.end(), std::span{ rhs.data(), Size }.begin(), 0.0);
+  return std::ranges::fold_left(
+    std::views::zip_transform(std::multiplies{}, std::span{ lhs.data(), Size }, std::span{ rhs.data(), Size }),
+    0.0,
+    std::plus{});
 }
 
 /// @brief Multiplies a factor for all values of an index.
