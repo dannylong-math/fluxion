@@ -81,6 +81,9 @@ constexpr SolverOptions single_step{ .iterations = 1 };
 constexpr SolverOptions patient{ .iterations = 200 };
 constexpr SolverOptions strict{ .tolerance = 1.0e-12 };
 constexpr SolverOptions loosest{ .tolerance = 1.0 - (std::numeric_limits<double>::epsilon() / 2) };
+constexpr SolverOptions tightest{ .tolerance = std::numeric_limits<double>::denorm_min() };
+constexpr SolverOptions unit_scale{ .scale = 1.0 };
+constexpr SolverOptions largest_scale{ .scale = std::numeric_limits<double>::max() };
 }// namespace implicit_tests
 
 namespace {
@@ -219,7 +222,15 @@ const suite<"implicit_constexpr_settings"> settings_suite = [] {
     STATIC_EXPECT(SolverOptions{}.iterations == fluxion::detail::default_iterations);
     STATIC_EXPECT(SolverOptions{}.iterations > 0);
     STATIC_EXPECT(SolverOptions{}.tolerance == 0.0);
+    STATIC_EXPECT(SolverOptions{}.scale == 0.0);
     STATIC_EXPECT(loosest.tolerance < 1.0);
+    STATIC_EXPECT(tightest.tolerance > 0.0);
+  };
+
+  tag("fn:fluxion::SolverOptions") / "a scale leaves the other settings at their defaults"_test = [] {
+    STATIC_EXPECT(unit_scale.scale == 1.0);
+    STATIC_EXPECT(unit_scale.tolerance == SolverOptions{}.tolerance);
+    STATIC_EXPECT(unit_scale.iterations == SolverOptions{}.iterations);
   };
 
   tag("fn:fluxion::implicit") / "settings do not change what a call gives"_test = [] {
@@ -235,8 +246,12 @@ const suite<"implicit_constexpr_valid_settings"> valid_settings_suite = [] {
     STATIC_EXPECT(balance_compiles<single_step>);
     STATIC_EXPECT(balance_compiles<strict>);
     STATIC_EXPECT(balance_compiles<loosest>);
+    STATIC_EXPECT(balance_compiles<tightest>);
+    STATIC_EXPECT(balance_compiles<unit_scale>);
+    STATIC_EXPECT(balance_compiles<largest_scale>);
     STATIC_EXPECT(system_compiles<single_step>);
     STATIC_EXPECT(system_compiles<loosest>);
+    STATIC_EXPECT(system_compiles<unit_scale>);
   };
 };
 }// namespace

@@ -1,11 +1,13 @@
 // Finds the volume of a van der Waals fluid from its temperature and pressure,
 // by solving the equation of state, and checks the volume and its derivatives
-// against the exact values.
+// against the exact values. Then solves the equation for several pressures at
+// once, through an index.
 
 #include <fluxion/derivative.hpp>
 #include <fluxion/expr.hpp>
 #include <fluxion/function.hpp>
 #include <fluxion/implicit.hpp>
+#include <fluxion/indexed.hpp>
 
 #include <cmath>
 #include <cstdlib>
@@ -16,6 +18,8 @@ namespace {
 
 using fluxion::diff;
 using fluxion::Expr;
+using fluxion::Index;
+using fluxion::Table;
 
 // In reduced units, where the critical point is at temperature 1, volume 1 and pressure 1
 constexpr auto pressure = fluxion::function([](Expr temperature, Expr volume) {
@@ -50,6 +54,16 @@ constexpr auto volume_curvature = fluxion::function([](Expr temperature, Expr ta
   return diff(slope, target);
 });
 
+// Three pressures, at which the volumes at temperature 2 are 1, 2 and 3
+constexpr Table<3> pressures{ 5.0, 2.45, 5.0 / 3 };
+
+// An argument with an index gives one solution for each value of the index: here
+// three equations of one unknown each, solved one by one, and not a system of three
+constexpr auto total_volume = fluxion::function([](Expr temperature, Index state) {
+  const Expr ideal_gas = 8 * temperature / (3 * pressures(state));
+  return sum(state, fluxion::implicit<newton>(pressure_balance, ideal_gas, temperature, pressures(state)));
+});
+
 [[nodiscard]] bool close(double value, double exact)
 {
   constexpr double tolerance = 1.0e-12;
@@ -73,10 +87,12 @@ int main()
     const double dv_dp = volume_by_pressure(temperature, target);
     const double dv_dt = volume_by_temperature(temperature, target);
     const double d2v_dp2 = volume_curvature(temperature, target);
+    const double three_volumes = total_volume(temperature);
     std::println("v = {}, dv/dp = {}, dv/dT = {}, d2v/dp2 = {}", molar_volume, dv_dp, dv_dt, d2v_dp2);
+    std::println("the volumes at three pressures add up to {}", three_volumes);
 
-    const bool exact =
-      close(molar_volume, 1.0) && close(dv_dp, -1.0 / 6) && close(dv_dt, 2.0 / 3) && close(d2v_dp2, 1.0 / 12);
+    const bool exact = close(molar_volume, 1.0) && close(dv_dp, -1.0 / 6) && close(dv_dt, 2.0 / 3)
+                       && close(d2v_dp2, 1.0 / 12) && close(three_volumes, 6.0);
     return exact ? EXIT_SUCCESS : EXIT_FAILURE;
   } catch (const std::exception &) {
     return EXIT_FAILURE;// the output could not be written
