@@ -163,7 +163,8 @@ const suite<"implicit_constexpr_residuals"> residuals_suite = [] {
 const suite<"implicit_constexpr_rules"> rules_suite = [] {
   using namespace fluxion::detail;
 
-  tag("fn:fluxion::implicit") / "the unknown is the first argument, not counting indices"_test = [] {
+  tag("fn:fluxion::detail::UnknownOf") / tag("fn:fluxion::detail::FirstType")
+    / "the unknown is the first argument, not counting indices"_test = [] {
     STATIC_EXPECT(std::same_as<UnknownOf<decltype(cubic)>, Expr>);
     STATIC_EXPECT(std::same_as<UnknownOf<decltype(relaxation)>, Vec<3>>);
     STATIC_EXPECT(std::same_as<UnknownOf<decltype(indexed_first)>, Vec<3>>);
@@ -176,7 +177,7 @@ const suite<"implicit_constexpr_rules"> rules_suite = [] {
 const suite<"implicit_constexpr_unknowns"> unknowns_suite = [] {
   using namespace fluxion::detail;
 
-  tag("fn:fluxion::implicit") / "an unknown is an expression or a vector"_test = [] {
+  tag("fn:fluxion::detail::unknown") / "an unknown is an expression or a vector"_test = [] {
     STATIC_EXPECT(unknown<Expr>);
     STATIC_EXPECT(unknown<Vec<1>>);
     STATIC_EXPECT(!unknown<Mat<2, 2>>);
@@ -190,7 +191,7 @@ const suite<"implicit_constexpr_unknowns"> unknowns_suite = [] {
 const suite<"implicit_constexpr_residual_lambdas"> residual_lambdas_suite = [] {
   using namespace fluxion::detail;
 
-  tag("fn:fluxion::implicit") / "a residual lambda keeps the kind and size of its unknown"_test = [] {
+  tag("fn:fluxion::detail::residual_lambda") / "a residual lambda keeps the kind and size of its unknown"_test = [] {
     STATIC_EXPECT(residual_lambda<decltype(cubic)>);
     STATIC_EXPECT(residual_lambda<decltype(returns_number)>);
     STATIC_EXPECT(residual_lambda<decltype(relaxation)>);
@@ -207,7 +208,7 @@ const suite<"implicit_constexpr_residual_lambdas"> residual_lambdas_suite = [] {
 const suite<"implicit_constexpr_solvable"> solvable_suite = [] {
   using namespace fluxion::detail;
 
-  tag("fn:fluxion::implicit") / "the guess and parameters fit the arguments in order"_test = [] {
+  tag("fn:fluxion::detail::solvable") / "the guess and parameters fit the arguments in order"_test = [] {
     STATIC_EXPECT(solvable<decltype(cubic), int, Expr>);
     STATIC_EXPECT(solvable<decltype(relaxation), Table<3>, double>);
     STATIC_EXPECT(!solvable<decltype(relaxation), Expr, Vec<3>>);

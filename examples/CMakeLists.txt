@@ -115,3 +115,10 @@ fluxion_add_example(
   LIBRARIES
   fluxion::fluxion
   STUBBED)
+fluxion_add_example(
+  implicit_indexed_example
+  SOURCES
+  implicit_indexed_example.cpp
+  LIBRARIES
+  fluxion::fluxion
+  STUBBED)

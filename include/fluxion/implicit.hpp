@@ -37,27 +37,54 @@ namespace detail {
 
 /// @brief The settings of Newton's method for one `implicit`, given as `implicit<settings>(...)`.
 ///
-/// Name the members that you want to change; the others keep their defaults.
-/// The settings are part of the formula, like its numbers: a function that
-/// inserts another one solves with the settings of the inserted one, and the
-/// `Options` of a function do not change them.
+/// Write it with designated initializers, as below, naming the members that you
+/// want to change; the others keep their defaults. `tolerance` and `scale` are
+/// both `double`, so `SolverOptions{ 50, 1e-8, 1.0 }` would compile with the two
+/// swapped as well. The settings are part of the formula, like its numbers: a
+/// function that inserts another one solves with the settings of the inserted
+/// one, and the `Options` of a function do not change them.
 ///
-/// **Stopping.** Newton's method starts at the guess g and stops after the first
-/// step after which every component y_k of the unknown satisfies
+/// **Stopping.** Newton's method starts at the guess g and takes the steps s_1,
+/// s_2 and so on. It stops after the first step k after which every component
+/// y_k of the unknown passes one of these tests, with the components of the guess
+/// and of the steps that belong to it:
 ///
-///     |step_k| <= tolerance * max(|y_k|, |g_k|, scale)
+///     (1)  |s_k| <= tolerance * max(|y_k|, scale)
+///     (2)  k >= 2,  q_k <= 1/4  and  q_k^2 * |s_k| <= tolerance^2 * |g_k|,
+///          where q_k = |s_k| / |s_(k-1)|
 ///
-/// The result is the value after that step. Newton's error after a step is about
-/// the square of the step, so the default tolerance gives nearly all digits of the
-/// number type, relative to the larger of the solution and the guess, unless the
-/// derivative of the residual is close to 0 at the solution.
+/// The result is the value after that step. Test (1) is the usual one: near a
+/// solution, Newton's error after a step is about the square of the step divided
+/// by the size of the solution, so the default tolerance gives nearly all digits
+/// of the number type, relative to the larger of the solution and `scale`.
 ///
-/// The guess is part of the test so that a solution at or near 0 converges, also
-/// one that changes sign as a parameter varies: the test is relative to the guess
-/// there, as it is to the solution elsewhere, and needs no units. A guess much
-/// larger than the solution therefore costs digits of the solution; one of its
-/// size costs none. `scale` is for a guess that can be 0 where the solution is
-/// too, such as `x / 2` for a solution that is 0 at x = 0.
+/// Test (2) is for a solution at or near 0, also one that changes sign as a
+/// parameter varies. There the rounding errors of the residual keep the steps from
+/// becoming small relative to the solution, so that (1) does not hold. A step of
+/// at most a quarter of the one before shows that Newton's method is in its fast
+/// phase, where the error after a step is about q_k^2 * |s_k|, and (2) asks that
+/// error to be below tolerance^2 * |g_k|. Steps that shrink slowly, as they do far
+/// from the solution, never pass (2).
+///
+/// So the result is within about tolerance^2 * max(|y_k|, |g_k|, scale) of the
+/// solution, if `scale` is not much larger than the solution (see `scale`): with
+/// the default tolerance, nearly all digits of the largest of the three. A guess
+/// that is 10^n times larger than the solution can cost n of its digits; one of
+/// its size costs none. If the derivative of the residual is close to 0 at the
+/// solution, Newton's method converges slowly, and the result has about half of
+/// the digits, or is NaN if the solution is 0 as well. A guess that is 0 where the
+/// solution is too never passes (2), such as `x / 2` for a solution that is 0 at
+/// x = 0: set `scale` for it. The tests look at the steps, not at the residual, so
+/// they rely on the residual being smooth near the solution.
+///
+/// **In the number type of the call.** The tests run in the number type `T` that
+/// the call computes in. `tolerance` and `scale` are converted to it as the
+/// constants of a formula are, through the floating-point type from which the
+/// constants of `T` are made: `T` itself if it is one, see `evaluation_number`. A
+/// `scale` above the largest finite value of that type, such as 1e5 for
+/// `std::float16_t` or 1e39 for `float`, cannot be held, and every call in `T`
+/// gives NaN. A tolerance that is too small for that type only makes the tests
+/// stricter, see `tolerance`.
 ///
 /// @code
 /// inline constexpr SolverOptions patient{ .iterations = 200 };  // for a poor guess
@@ -65,12 +92,14 @@ namespace detail {
 /// @endcode
 struct SolverOptions
 {
-  /// The most Newton steps, at least 1. If the test above does not hold after
-  /// this many, every component of the solution is NaN.
+  /// The most Newton steps, at least 1. If no step passes the tests above
+  /// within this many, every component of the solution is NaN.
   std::size_t iterations = detail::default_iterations;
 
-  /// The largest step, relative to the solution, after which Newton's method
-  /// stops: 0 for the default, or a value above 0 and below 1.
+  /// The size of a step, relative to the solution or to `scale`, at which Newton's
+  /// method stops, see test (1) above; the error of the result is then about its
+  /// square, relative to the largest of the solution, the guess and `scale`. 0 for
+  /// the default, or a value above 0 and below 1.
   ///
   /// The default is the square root of the machine epsilon of the number type `T`
   /// that the call computes in: of `std::numeric_limits<T>::epsilon()` where that is
@@ -82,16 +111,19 @@ struct SolverOptions
   /// `std::numeric_limits` for it, or set a smaller tolerance.
   ///
   /// A value above 0 is used for every number type. One below the rounding error
-  /// of the residual, such as 1e-12 for a call in `float`, is never reached, so
-  /// that every call gives NaN.
+  /// of the residual, such as 1e-12 for a call in `float`, is reached only by a
+  /// step of exactly 0, so that nearly every call gives NaN.
   double tolerance = 0;
 
-  /// The smallest size that the test above measures a step against, in the units
-  /// of the unknown: at least 0 and finite. The default 0 leaves the test relative
-  /// to the solution and the guess. Set it to the size of the solution if both the
-  /// guess and the solution can be 0 or very close to it; the solution is then
-  /// accurate to about tolerance^2 * scale. The same value applies to every
-  /// component of a `Vec`.
+  /// The smallest size that test (1) above measures a step against, in the units
+  /// of the unknown: at least 0 and finite. The default 0 leaves test (1) relative
+  /// to the solution. Set it if both the guess and the solution can be 0 or very
+  /// close to it, to about the size of the solution where it is not. In test (1)
+  /// it works as an absolute tolerance of tolerance * scale: a smaller step ends
+  /// Newton's method wherever it is. So a scale of about the size of the solution
+  /// gives a result within about tolerance^2 * scale of it, and a much larger one
+  /// can end Newton's method early, within only about tolerance * scale. The same
+  /// value applies to every component of a `Vec`.
   double scale = 0;
 };
 
@@ -166,15 +198,17 @@ namespace detail {
 /// **The settings**, `SolverOptions`, are a template argument, so they are chosen
 /// where the equation is written, and not by the caller of the function.
 ///
-/// **If Newton's method does not converge**, every component of the result is NaN,
-/// and so is every value and derivative computed from it. This also happens if the
-/// residual or its derivative is NaN or infinite at a step, or if the matrix of
-/// derivatives is singular. There is no other report and nothing throws at run
-/// time: test the results of the call with `std::isnan`. A comparison with NaN is
-/// false, so a `select` that depends on the solution chooses its second value and
-/// does not pass the NaN on; test the solution itself there. With a SIMD type,
-/// each lane stops on its own, so its result does not depend on the other lanes,
-/// and a lane that does not converge is NaN without changing the others.
+/// **If Newton's method does not converge**, that is if no step passes the tests of
+/// `SolverOptions` in time, every component of the result is NaN, and so is every
+/// value and derivative computed from it. This also happens if the residual or its
+/// derivative is NaN or infinite at a step, if the matrix of derivatives is
+/// singular, or if the number type cannot hold `scale`. There is no other report
+/// and nothing throws at run time: test the results of the call with `std::isnan`.
+/// A comparison with NaN is false, so a `select` that depends on the solution
+/// chooses its second value and does not pass the NaN on; test the solution itself
+/// there. With a SIMD type, each lane stops on its own, so its result does not
+/// depend on the other lanes, and a lane that does not converge is NaN without
+/// changing the others.
 ///
 /// **Derivatives** by the parameters follow from the implicit function theorem:
 /// `diff(y, x)` is `-(dF/dy)^-1 dF/dx` at the solution, and second derivatives are
@@ -215,12 +249,18 @@ namespace detail {
 /// arguments.
 ///
 /// **Printing.** `to_string` writes the solution as `implicit(residual, guess,
-/// parameters...)`, with the residual as the formula of its own arguments, named
-/// `y0`, `y1` and so on in the order of its lambda's parameters, so that they are
-/// not mistaken for the variables of the function, and without the settings: such
-/// as `implicit(y0^3 + y0 - y1, x0/2, x0)` for the example below. The residual of a
-/// `Vec` prints as the formula of its component with the index `i`, as a function
-/// that returns a `Vec` does, and the solution as `implicit(...)(i)`.
+/// parameters...)`, without the settings. The residual is written as the formula
+/// of its own arguments, as `to_string` writes a function. They are named `y0`,
+/// `y1` and so on, in the order of its lambda's parameters that are not an
+/// `Index`, so that they are not mistaken for the variables `x0`, `x1` of the
+/// function that uses it. Its indices are named `i`, `j` and so on, as in any
+/// function: they belong to the residual alone, and are not those of the formula
+/// around it. The residual of a `Vec` is written as the formula of its component
+/// with the index `i`, as a function that returns a `Vec` is, and a component of
+/// the solution as `implicit(...)(i)` or `implicit(...)(0)`, with the subscript
+/// that the formula around it gives that component. For the example below the
+/// text is like `implicit(y0^3 + y0 - y1, x0/2, x0)`; how each
+/// formula in it is written is up to `to_string`.
 ///
 /// @code
 /// constexpr auto balance = function([](Expr y, Expr x) { return y * y * y + y - x; });
