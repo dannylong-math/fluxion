@@ -12,14 +12,20 @@
 ///    products, `simplify` looks for rules that are too costly to look for in
 ///    every step, and `substitute` replaces a variable.
 /// 3. **When a function is called with numbers**, after all derivatives are
-///    taken: lowering chooses the form to compute, the cheapest one that is equal
-///    in the algebra of real numbers, see `OperationCosts`.
+///    taken: lowering chooses the form to compute. It may replace a part by a
+///    cheaper one that is equal in the algebra of real numbers, where it finds one,
+///    see `OperationCosts`.
 ///
 /// The form that `expand`, `simplify` and `substitute` give is what derivatives,
-/// further algebra and `to_string` see. It is not necessarily the form that is
-/// computed, because lowering may change it again: `expand` does not make a
-/// function slower, and does not make it faster either. To compute a part of a
-/// formula in the form in which it was built, put it into a `barrier`.
+/// further algebra and `to_string` see, and it is where lowering starts. Lowering
+/// is not required to find the rules that `simplify` looks for, and Fluxion does not
+/// factor polynomials, so it is not guaranteed to undo a change. In particular,
+/// `expand` can make the computed formula larger and slower: `pow(x + 1, 20)` takes
+/// about 5 multiplications, and its expanded form has 21 terms, which nothing turns
+/// back into the power. Where terms cancel, as in `(x + 1) * (x - 1) - x * x`, it can
+/// make it smaller and faster instead. It can also change how the result rounds. To
+/// compute a part of a formula in the form in which it was built, put it into a
+/// `barrier`.
 ///
 /// All four take and give expressions of the function that is being built, and
 /// follow the rules of `Expr`: they throw `expression_error` for a mistake, which is
@@ -43,24 +49,31 @@ namespace fluxion {
 ///
 /// It works on every part of the expression, also on the arguments of functions,
 /// on the bases of other powers and on denominators: `exp((x + 1) * (x + 1))` is
-/// `exp(x^2 + 2*x + 1)`, and `1 / ((x + 1) * (x + 1))` is `1 / (x^2 + 2*x + 1)`. A sum
-/// in a denominator stays one factor, as does a sum under any power whose exponent is
-/// not an exact positive integer, such as `sqrt(x + 1)`. Functions are not split:
+/// `exp(x^2 + 2*x + 1)`. A sum in a denominator stays one factor: a power of a sum
+/// with an exact negative integer -n as exponent, `b^-n`, becomes `expand(b^n)^-1`, so
+/// `1 / ((x + 1) * (x + 1))`, which is `(x + 1)^-2`, becomes `1 / (x^2 + 2*x + 1)`. A sum
+/// under any other power whose exponent is not an exact positive integer stays one
+/// factor too, with its terms expanded, as in `sqrt(x + 1)`. Functions are not split:
 /// `exp(x + y)` stays, and is not `exp(x) * exp(y)`. A `barrier` and what is inside it
 /// stay as they are.
 ///
 /// **Sums over an index.** The term of a sum is expanded, and the sum is split into
 /// one sum for each of its terms. A factor that does not depend on the index moves
 /// out of its sum, and a term without the index is multiplied by the number of values
-/// that the index had, see "Range" at `Index`. With `m` the mean of a `Vec<3> x`:
-/// `sum(i, (x(i) - m) * (x(i) - m))` is `sum(i, x(i)^2) - 2*m*sum(i, x(i)) + 3*m^2`.
+/// that the index had, see "Range" at `Index`. With a `Vec<3> x` and `m` another
+/// parameter of the lambda, `sum(i, (x(i) - m) * (x(i) - m))` is
+/// `sum(i, x(i)^2) - 2*m*sum(i, x(i)) + 3*m^2`. If `m` is the mean, `sum(x) / 3`, the
+/// terms are collected further, to `sum(i, x(i)^2) - 1/3*sum(i, x(i))^2`. A `barrier`
+/// is a factor like any other here: it moves out of a sum if it does not contain the
+/// sum's index, and stays in the term if it does.
 /// A product or power of sums over an index is not multiplied out into a double
 /// sum, because that would take N^2 operations instead of N: `sum(x) * sum(x)` stays
 /// `sum(i, x(i))^2`.
 ///
 /// **Size.** The result can be much larger than `expression`: a product of k sums
 /// with m terms each has up to m^k terms, and a sum of m terms to the power n up to
-/// (m + n - 1)! / (n! (m - 1)!). The compile time grows with the size of the result.
+/// (m + n - 1)! / (n! (m - 1)!). The compile time grows with the size of the result,
+/// and so can the time to compute it, see the description of this file.
 ///
 /// @code
 /// constexpr auto difference = function([](Expr x) { return expand((x + 1) * (x - 1) - x * x); });
@@ -89,9 +102,13 @@ template<expression_like Expression> [[nodiscard]] constexpr Expr expand([[maybe
 ///
 /// It keeps a change only if the result has fewer parts, counted as for `Expr`:
 /// numbers, operations and functions, where equal parts count once. So the result
-/// never has more parts than `expression`, and simplifying it again changes
-/// nothing. It never adds a function that `expression` does not have, so a number
-/// type needs no more functions for the result, see `MathOverrides`.
+/// never has more parts than `expression`. One change can make another one possible:
+/// in `a*x + a*y + a*sin(z)^2 + a*cos(z)^2`, the sum of the squares becomes `a`, and
+/// only then does `a` move out, to `a*(x + y + 1)`. So `simplify` goes over the whole
+/// expression again as long as the last pass changed something, and stops after a
+/// pass that changed nothing. Simplifying the result again therefore changes nothing.
+/// It never adds a function that `expression` does not have, so a number type needs
+/// no more functions for the result, see `MathOverrides`.
 ///
 /// **Sums over an index.** The term of a sum is simplified too. A sum whose term no
 /// longer depends on its index becomes the term times the number of values that the
@@ -109,9 +126,11 @@ template<expression_like Expression> [[nodiscard]] constexpr Expr expand([[maybe
 /// Lowering is not required to find these rules when a function is called, so call
 /// `simplify` where a formula needs them.
 ///
-/// The work grows at most with the square of the number of distinct parts of
-/// `expression`. A multiplication that is tried is abandoned as soon as it is larger
-/// than the part it came from.
+/// One pass takes work that grows at most with the square of the number of distinct
+/// parts of `expression`. A multiplication that is tried is abandoned as soon as it
+/// is larger than the part it came from. Every pass but the last removes at least one
+/// part, so there are at most as many passes as parts, and the work grows at most
+/// with the cube of the number of parts. Most expressions need two or three passes.
 ///
 /// @code
 /// constexpr auto one = function([](Expr x) { return simplify(pow(sin(x), 2) + pow(cos(x), 2)); });
@@ -142,10 +161,32 @@ template<expression_like Expression> [[nodiscard]] constexpr Expr simplify([[may
 /// it with expressions: `f(y, x)` swaps the two arguments of `f`, which two
 /// substitutions one after the other cannot do.
 ///
-/// The variable is replaced inside a `barrier` too, and the barrier stays around the
-/// result. A sum over an index is rebuilt with its term, so a sum whose term no longer
-/// depends on its index becomes the term times the number of values that the index
-/// had, as with `simplify`.
+/// **Inside a `barrier`** the variable is replaced too, but nothing else changes: each
+/// occurrence becomes `replacement`, in its own canonical form, and the formula
+/// around it in the barrier is not simplified or rebuilt, so
+/// `substitute(barrier(a + b), b, 2 * a)` is `barrier(a + 2*a)`, computed as `a` plus
+/// `2*a`, not as `3*a`. Numbers do not fold there either: if every variable in a
+/// barrier is replaced by a number, it stays a formula, whose value is rounded to the
+/// number type of the call, as for a barrier around a constant. The only mistake looked
+/// for inside a barrier is a division by a replacement that is the number 0, as in
+/// `substitute(barrier(a / b), b, 0)`; a divisor that would be 0 only after
+/// simplification, such as `a - a`, gives infinity at run time. Outside the barrier,
+/// it is a whole again, as `barrier` describes: two barriers that became equal are
+/// equal parts, so their difference is 0.
+///
+/// **Sums over an index.** A sum over an index is rebuilt with its term, so a sum whose
+/// term no longer depends on its index becomes the term times the number of values
+/// that the index had, as with `simplify`. A component with a fixed subscript also
+/// appears in a sum through the index: in `sum(i, x(i))`, `x(i)` is `x(0)` for i = 0.
+/// There it is replaced for that value of the index only, and stays for all others,
+/// in the same way as `diff(f, x(0))` treats it: with a condition, see `to_string`.
+/// So `substitute(sum(x), x(0), 0)` is `sum(i, x(i)*[i > 0])`, which is 5 for the
+/// components 1, 2 and 3. For a component in the middle, such as `x(1)`, the terms
+/// with i < 1 and i > 1 keep `x(i)`, and the term with i = 1 has `replacement`. The
+/// same holds for a shifted subscript, such as `x(i + 1)`, for which the condition is
+/// on the value of `i` that selects the variable, and in a product or a `vec`. This is
+/// not a mistake, because sums over the components are how a formula of a mixture is
+/// written, and setting one component to a value is a common use.
 ///
 /// The work grows linearly with the number of distinct parts of `expression`, as
 /// for `diff`, plus the work of building the result.
@@ -163,9 +204,10 @@ template<expression_like Expression> [[nodiscard]] constexpr Expr simplify([[may
 /// @return The expression with the variable replaced. It is `expression` if that does
 /// not contain `variable`.
 /// @throws expression_error if `variable` is not a variable, such as `2 * y`, or is a
-/// component with an index, as `x(i)`; if `replacement` depends on an index; if
-/// `variable` or `replacement` belongs to another function than `expression`; or if the
-/// result contains a mistake, as listed for `Expr`, such as `substitute(1 / x, x, 0)`.
+/// component with an index, as `x(i)`; if `replacement` depends on an index that it is
+/// not summed over; if `variable` or `replacement` belongs to another function than
+/// `expression`; or if the result contains a mistake, as listed for `Expr`, such as
+/// `substitute(1 / x, x, 0)`.
 template<expression_like Expression, expression_like Replacement>
 [[nodiscard]] constexpr Expr substitute([[maybe_unused]] Expression expression,
   [[maybe_unused]] Expr variable,
@@ -191,12 +233,15 @@ template<expression_like Expression, expression_like Replacement>
 ///   `simplify` and the rules that need a known sign
 /// - **lowering**: `e` is computed in the form it has, without looking for a cheaper
 ///   one. Powers do not become `exp` and `log`, reciprocals are not shared, factors
-///   are not moved out of sums, and no part of `e` is merged with a part outside.
+///   are not moved out of sums, and no operation of `e` is combined with one outside
+///   into a different operation.
 /// - **floating-point reordering**: the operations of `e` are not regrouped, and none
 ///   is combined with operations outside.
 ///
-/// Parts that are equal are still computed only once, inside a barrier as outside,
-/// because that changes no result.
+/// Sharing is not combining: a part that is equal to another, the same operation of
+/// the same operands, is still computed only once, inside a barrier, across its
+/// boundary and outside, because that changes no result. So if `a + b` is also used
+/// outside `barrier(a + b)`, it is computed once for both.
 ///
 /// **What it does not protect.** C++ builds the argument before `barrier` is called,
 /// so `e` is already in the canonical form: `barrier(a + b - a)` is `barrier(b)`, and
@@ -208,8 +253,23 @@ template<expression_like Expression, expression_like Replacement>
 /// rounds once, as in C++: `barrier(a / b)` is a division, not a multiplication by
 /// `1 / b`. Inside a barrier, a power with an exact integer exponent n is computed by
 /// multiplying from left to right, `x*x*x` for n = 3, and for a negative n as 1
-/// divided by that product; every function, and any other power, is computed with the function of
-/// the number type that `MathOverrides` selects.
+/// divided by that product. A product with factors of negative integer power is one
+/// division: the product of the other factors divided by the product of these with
+/// positive powers, each in the order of the canonical form. So `barrier(a / (b * b))`,
+/// which is `a * b^-2` in canonical form, is `a / (b*b)`, not `a * (1 / (b*b))`. Every
+/// function, and any other power, is computed with the function of the number type
+/// that `MathOverrides` selects.
+///
+/// **Sums over an index.** A sum, or a product, over an index inside a barrier is
+/// computed in the order of its index, from its first value to its last, one term after
+/// the other, and is not split into lanes or regrouped; this can make it slower than
+/// the same sum outside a barrier. A barrier may also contain an index that is not
+/// summed inside it, as in `sum(i, barrier(x(i) * y(i)))`: then each term is protected
+/// on its own, and the sum around it is not, so it may be reordered and split into
+/// lanes. The subscripts inside a barrier count for the range and the sizes of the
+/// index as any other, see "Range" at `Index`. Within a sum, a barrier is a factor
+/// like a variable: `expand` and `simplify` move it out of the sum if it does not
+/// contain the sum's index, and leave it in the term if it does.
 ///
 /// **What it leaves to the compiler.** Fluxion computes each protected operation as
 /// one operation of the number type, but how the program rounds is decided by the
@@ -225,7 +285,8 @@ template<expression_like Expression, expression_like Replacement>
 ///
 /// **Derivatives** pass through the barrier: the derivative of `barrier(e)` is that of
 /// `e`, and it is not protected, so it is simplified like any formula. `substitute`
-/// replaces a variable inside the barrier, and the barrier stays around the result.
+/// replaces a variable inside the barrier, changes nothing else there, and the barrier
+/// stays around the result, see "Inside a `barrier`" at `substitute`.
 ///
 /// A barrier can make a function slower, because lowering cannot improve what is
 /// inside it. Put it around the parts whose rounding matters, not around a whole
