@@ -7,7 +7,6 @@
 #include <array>
 #include <concepts>
 #include <cstddef>
-#include <execution>
 #include <span>
 #include <type_traits>
 #include <utility>
@@ -77,21 +76,11 @@ concept dots = requires(const Lhs &lhs, const Rhs &rhs) {
   { dot(lhs, rhs) } -> std::same_as<Result>;
 };
 
-template<class Result, class Policy, class Lhs, class Rhs>
-concept dots_with_policy = requires(const Policy &policy, const Lhs &lhs, const Rhs &rhs) {
-  { dot(policy, lhs, rhs) } -> std::same_as<Result>;
-};
-
-// A policy has no effect while compiling, so every policy gives the same sums there
-constexpr std::size_t ones_size = 13;// enough for std::reduce to group the additions, with some left over
-constexpr double ones_sum = 13.0;
-constexpr Table<ones_size> ones{ [](std::size_t) { return 1; } };
-
-template<class Policy> constexpr bool adds_up(const Policy &policy)
-{
-  return sum(policy, covolume) == total_covolume && dot(policy, feed, covolume) == feed_covolume
-         && sum(policy, ones) == ones_sum && dot(policy, ones, ones) == ones_sum;
-}
+// Inexact entries whose sum depends on the order. From the first to the last, 1e16 swallows 0.1 + 0.7 and
+// 0.3, and only the last three entries are left; in groups, as std::reduce adds, the sum is 0.
+constexpr Table<8> cancelling{ 0.1, 0.7, 1e16, 0.3, -1e16, 0.9, 0.11, 0.13 };
+constexpr Table<8> ones{ [](std::size_t) { return 1; } };
+constexpr double cancelling_sum = (0.9 + 0.11) + 0.13;
 
 // A type without a reference stands for a temporary
 template<class Lhs, class Rhs>
@@ -161,31 +150,15 @@ const suite<"indexed_constexpr_table_use"> table_use_suite = [] {
     / "the product of two tables is a number"_test = [] { STATIC_EXPECT(dot(feed, covolume) == feed_covolume); };
 };
 
-const suite<"indexed_constexpr_policies"> policies_suite = [] {
-  tag("fn:fluxion::sum") / tag("fn:fluxion::dot") / "a policy has no effect while compiling"_test = [] {
-    STATIC_EXPECT(adds_up(std::execution::seq));
-    STATIC_EXPECT(adds_up(std::execution::unseq));
-    STATIC_EXPECT(adds_up(std::execution::par));
-    STATIC_EXPECT(adds_up(std::execution::par_unseq));
+const suite<"indexed_constexpr_table_order"> table_order_suite = [] {
+  // Relaxed, the same checks run at run time, so a constant and a call at run time give the same number
+  tag("fn:fluxion::sum") / "a table is added up from the first entry to the last"_test = [] {
+    STATIC_EXPECT(sum(cancelling) == cancelling_sum);
   };
 
-  tag("fn:fluxion::sum") / "a policy comes first and is only for tables"_test = [] {
-    STATIC_EXPECT(sums<double, std::execution::parallel_policy, Table<3>>);
-    STATIC_EXPECT(sums<double, std::execution::sequenced_policy, Table<1>>);
-    STATIC_EXPECT(!sums<double, int, Table<3>>);
-    STATIC_EXPECT(!sums<double, Table<3>, std::execution::parallel_policy>);
-    STATIC_EXPECT(!sums<Expr, std::execution::parallel_policy, Vec<3>>);
-    STATIC_EXPECT(!sums<double, std::execution::parallel_policy, Table<2, 3>>);
-  };
-};
-
-const suite<"indexed_constexpr_policy_dot"> policy_dot_suite = [] {
-  tag("fn:fluxion::dot") / "a policy comes first and is only for two tables of one size"_test = [] {
-    STATIC_EXPECT(dots_with_policy<double, std::execution::parallel_unsequenced_policy, Table<3>, Table<3>>);
-    STATIC_EXPECT(!dots_with_policy<double, int, Table<3>, Table<3>>);
-    STATIC_EXPECT(!dots_with_policy<Expr, std::execution::parallel_policy, Vec<3>, Table<3>>);
-    STATIC_EXPECT(!dots_with_policy<Expr, std::execution::parallel_policy, Table<3>, Vec<3>>);
-    STATIC_EXPECT(!dots_with_policy<double, std::execution::parallel_policy, Table<3>, Table<2>>);
+  tag("fn:fluxion::dot") / "the products of two tables are added up from the first to the last"_test = [] {
+    STATIC_EXPECT(dot(cancelling, ones) == cancelling_sum);
+    STATIC_EXPECT(dot(ones, cancelling) == cancelling_sum);
   };
 };
 

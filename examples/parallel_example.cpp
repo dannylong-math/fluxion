@@ -1,7 +1,9 @@
 // Computes the density of air at many temperatures in parallel. A function is an
 // ordinary callable, so a standard algorithm runs it with any execution policy,
 // one call per point. The molar mass comes from tables, which take a policy too.
+// With libstdc++ and TBB's headers installed, the program must link TBB::tbb.
 
+#include <fluxion/execution.hpp>
 #include <fluxion/expr.hpp>
 #include <fluxion/function.hpp>
 #include <fluxion/indexed.hpp>

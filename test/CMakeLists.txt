@@ -32,6 +32,7 @@ endfunction()
 fluxion_add_test(
   tests
   SOURCES
+  fluxion/execution_tests.cpp
   fluxion/fluxion_tests.cpp
   fluxion/host_device_tests.cpp
   fluxion/indexed_tests.cpp
@@ -47,6 +48,7 @@ fluxion_add_test(
   constexpr_tests
   SOURCES
   fluxion/derivative_constexpr_tests.cpp
+  fluxion/execution_constexpr_tests.cpp
   fluxion/expr_constexpr_tests.cpp
   fluxion/function_components_constexpr_tests.cpp
   fluxion/function_constexpr_tests.cpp
@@ -67,6 +69,7 @@ fluxion_add_test(
   relaxed_constexpr_tests
   SOURCES
   fluxion/derivative_constexpr_tests.cpp
+  fluxion/execution_constexpr_tests.cpp
   fluxion/expr_constexpr_tests.cpp
   fluxion/function_components_constexpr_tests.cpp
   fluxion/function_constexpr_tests.cpp

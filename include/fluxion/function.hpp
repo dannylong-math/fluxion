@@ -884,6 +884,11 @@ template<class F, class... Fixed> class BoundFunction;
 /// ends the program, through `std::terminate`. So where `view<N>` could find a wrong
 /// size, check the sizes before the loop.
 ///
+/// libstdc++ runs `par` and `par_unseq` on TBB whenever TBB's headers are
+/// installed, and otherwise on the calling thread. So with libstdc++ and TBB's
+/// headers installed, a program that runs `par` or `par_unseq` must link TBB, in
+/// CMake `TBB::tbb`, or it fails to link.
+///
 /// @code
 /// constexpr auto square = function([](Expr x) { return x * x; });
 /// const double result = square(3.0);  // 9.0

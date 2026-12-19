@@ -8,10 +8,12 @@
 /// i and j is `sum(i, j, x(i) * x(j) * a(i, j))`, where `i` and `j` are parameters
 /// of the lambda. `Index` has the rules.
 ///
-/// **Execution policies.** `sum` and `dot` of tables, which add up numbers at
-/// run time, also take a policy of `<execution>` as their first argument, as the
-/// standard algorithms do. A sum in a formula takes none: it is computed in each
-/// call of the function, see `Function`.
+/// **Execution policies.** `sum` and `dot` of tables add up numbers. Here they
+/// add from the first entry to the last, with the same result while compiling
+/// and at run time. `<fluxion/execution.hpp>` adds overloads that take a policy
+/// of `<execution>` as their first argument, as the standard algorithms do. A sum
+/// in a formula takes none: it is computed in each call of the function, see
+/// `Function`.
 
 #include <fluxion/expr.hpp>
 #include <fluxion/number.hpp>
@@ -21,10 +23,10 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdlib>
-#include <execution>
+#include <functional>
 #include <initializer_list>
 #include <limits>
-#include <numeric>
+#include <ranges>
 #include <span>
 #include <string>
 #include <type_traits>
@@ -124,10 +126,6 @@ public:
 
 /// @brief Parts of the library that are not for users.
 namespace detail {
-
-  /// @brief An execution policy of the standard library, such as `std::execution::par`, also `const` or a reference.
-  template<class Policy>
-  concept execution_policy = std::is_execution_policy_v<std::remove_cvref_t<Policy>>;
 
   /// @brief What can select a component: an `Index` or an integer.
   template<class T>
@@ -593,39 +591,13 @@ template<std::size_t Size> [[nodiscard]] constexpr Expr sum([[maybe_unused]] Vec
   std::abort();// STUB(#11)
 }
 
-/// @brief Adds up the entries of a table with an execution policy, as `std::reduce` does.
+/// @brief Adds up the entries of a table, from the first to the last.
 ///
-/// At run time, the policy decides how: `std::execution::seq`, `unseq`, `par`,
-/// `par_unseq` or another policy of the standard library. While compiling, it has
-/// no effect, so the call is also a constant expression.
-///
-/// The order of the additions is unspecified, as for `std::reduce`. So the last
-/// digits of the sum can differ between policies, and between a constant and the
-/// same call at run time.
-///
-/// Whether `par` and `par_unseq` use several threads is up to the standard library.
-/// libstdc++ needs TBB for it, which it finds while compiling, and otherwise adds
-/// the entries one after the other; the program is correct either way. A table is
-/// rarely large enough for threads to pay off.
-///
-/// @code
-/// constexpr Table<3> parts{ 1, 2, 3 };
-/// static_assert(sum(std::execution::par, parts) == 6.0);
-/// const double total = sum(std::execution::unseq, parts);  // 6.0, may be vectorized
-/// @endcode
-///
-/// @param policy The execution policy.
-/// @param table The table.
-/// @return The sum, which is a number and can be used anywhere.
-template<detail::execution_policy Policy, std::size_t Size>
-[[nodiscard]] constexpr double sum(Policy &&policy, const Table<Size> &table)
-{
-  const std::span entries{ table.data(), Size };
-  if consteval { return std::reduce(entries.begin(), entries.end(), 0.0); }
-  return std::reduce(std::forward<Policy>(policy), entries.begin(), entries.end(), 0.0);
-}
-
-/// @brief Adds up the entries of a table, as `sum(std::execution::seq, table)` does.
+/// The order is fixed: ((t_0 + t_1) + t_2) + ..., as `std::ranges::fold_left`
+/// adds. So a constant and the same call at run time give the same number, to
+/// the last digit, unless options such as `-ffast-math` let the compiler reorder
+/// additions. `sum(policy, table)` of `<fluxion/execution.hpp>` adds up in parallel
+/// instead, in an unspecified order.
 ///
 /// @code
 /// constexpr Table<3> parts{ 1, 2, 3 };
@@ -635,7 +607,7 @@ template<detail::execution_policy Policy, std::size_t Size>
 /// @param table The table.
 /// @return The sum, which is a number and can be used anywhere.
 template<std::size_t Size> [[nodiscard]] constexpr double sum(const Table<Size> &table)
-{ return sum(std::execution::seq, table); }
+{ return std::ranges::fold_left(std::span{ table.data(), Size }, 0.0, std::plus{}); }
 
 /// @brief Multiplies two vectors component by component and adds up the products.
 ///
@@ -707,35 +679,15 @@ template<std::size_t Size>
 /// @param rhs The vector.
 template<std::size_t Size> void dot(const Table<Size> &&lhs, Vec<Size> rhs) = delete;
 
-/// @brief Multiplies two tables entry by entry and adds up the products with an execution policy, as
-/// `std::transform_reduce` does.
+/// @brief Multiplies two tables entry by entry and adds up the products, from the first to the last.
 ///
-/// The policy has the same effect as for `sum` of a table: none while compiling,
-/// and at run time it decides how the products are added up, in an unspecified
-/// order.
-///
-/// @code
-/// constexpr Table<3> feed{ 0.5, 0.25, 0.25 };
-/// constexpr Table<3> covolume{ 1.0, 2.0, 4.0 };
-/// static_assert(dot(std::execution::par_unseq, feed, covolume) == 2.0);
-/// const double mean = dot(std::execution::unseq, feed, covolume);  // 2.0
-/// @endcode
-///
-/// @param policy The execution policy.
-/// @param lhs The first table.
-/// @param rhs The second table, of the same size.
-/// @return The sum of the products, which is a number and can be used anywhere.
-template<detail::execution_policy Policy, std::size_t Size>
-[[nodiscard]] constexpr double dot(Policy &&policy, const Table<Size> &lhs, const Table<Size> &rhs)
-{
-  const std::span left{ lhs.data(), Size };
-  const std::span right{ rhs.data(), Size };
-  if consteval { return std::transform_reduce(left.begin(), left.end(), right.begin(), 0.0); }
-  return std::transform_reduce(std::forward<Policy>(policy), left.begin(), left.end(), right.begin(), 0.0);
-}
-
-/// @brief Multiplies two tables entry by entry and adds up the products, as `dot(std::execution::seq, lhs, rhs)`
-/// does.
+/// The order is fixed: ((l_0 r_0 + l_1 r_1) + l_2 r_2) + .... Each product is
+/// rounded before it is added, so a constant and the same call at run time give
+/// the same number, to the last digit. The exception is a compiler that contracts
+/// a product and a sum into one fused multiply-add at run time, as GCC does by
+/// default on processors that have one; `-ffp-contract=off` prevents it.
+/// `dot(policy, lhs, rhs)` of `<fluxion/execution.hpp>` adds up in parallel
+/// instead, in an unspecified order.
 ///
 /// @code
 /// constexpr Table<3> feed{ 0.5, 0.25, 0.25 };
@@ -747,7 +699,12 @@ template<detail::execution_policy Policy, std::size_t Size>
 /// @param rhs The second table, of the same size.
 /// @return The sum of the products, which is a number and can be used anywhere.
 template<std::size_t Size> [[nodiscard]] constexpr double dot(const Table<Size> &lhs, const Table<Size> &rhs)
-{ return dot(std::execution::seq, lhs, rhs); }
+{
+  return std::ranges::fold_left(
+    std::views::zip_transform(std::multiplies{}, std::span{ lhs.data(), Size }, std::span{ rhs.data(), Size }),
+    0.0,
+    std::plus{});
+}
 
 /// @brief Multiplies a factor for all values of an index.
 ///

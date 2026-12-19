@@ -5,7 +5,6 @@
 
 #include <array>
 #include <cstddef>
-#include <execution>
 #include <limits>
 
 namespace {
@@ -13,24 +12,19 @@ using namespace boost::ut;
 using fluxion::expression_error;
 using fluxion::Table;
 
-// Halves add up exactly in any order, so every policy gives the same sum
-constexpr std::size_t halves_size = 1001;
-constexpr double half = 0.5;
-constexpr double halves_sum = 500.5;
-constexpr double halves_dot = 250.25;
-constexpr Table<halves_size> halves{ [](std::size_t) { return half; } };
-
-template<class Policy> bool adds_up(const Policy &policy)
-{ return sum(policy, halves) == halves_sum && dot(policy, halves, halves) == halves_dot; }
+// Inexact entries whose sum depends on the order, see indexed_constexpr_tests.cpp
+constexpr Table<8> cancelling{ 0.1, 0.7, 1e16, 0.3, -1e16, 0.9, 0.11, 0.13 };
+constexpr Table<8> ones{ [](std::size_t) { return 1; } };
 
 const suite<"indexed"> indexed_suite = [] {
-  tag("fn:fluxion::sum") / tag("fn:fluxion::dot") / "every policy adds up a table at run time"_test = [] {
-    expect(adds_up(std::execution::seq));
-    expect(adds_up(std::execution::unseq));
-    expect(adds_up(std::execution::par));
-    expect(adds_up(std::execution::par_unseq));
-    expect(sum(halves) == halves_sum);
-    expect(dot(halves, halves) == halves_dot);
+  tag("fn:fluxion::sum") / tag("fn:fluxion::dot")
+    / "a call at run time gives the constant to the last digit"_test = [] {
+    constexpr double constant_sum = sum(cancelling);
+    constexpr double constant_dot = dot(cancelling, ones);
+    const Table<8> entries = cancelling;
+    expect(sum(entries) == constant_sum);
+    expect(dot(entries, ones) == constant_dot);
+    expect(dot(ones, entries) == constant_dot);
   };
 
   tag("fn:fluxion::Table::Table") / "the number of entries has to match"_test = [] {
