@@ -13,5 +13,6 @@
 #include <fluxion/number.hpp>// IWYU pragma: export
 #include <fluxion/options.hpp>// IWYU pragma: export
 #include <fluxion/print.hpp>// IWYU pragma: export
+#include <fluxion/views.hpp>// IWYU pragma: export
 
 #endif
