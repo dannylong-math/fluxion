@@ -101,3 +101,17 @@ fluxion_add_example(
   LIBRARIES
   fluxion::fluxion
   STUBBED)
+fluxion_add_example(
+  implicit_example
+  SOURCES
+  implicit_example.cpp
+  LIBRARIES
+  fluxion::fluxion
+  STUBBED)
+fluxion_add_example(
+  association_example
+  SOURCES
+  association_example.cpp
+  LIBRARIES
+  fluxion::fluxion
+  STUBBED)
