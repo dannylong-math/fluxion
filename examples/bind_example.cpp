@@ -46,7 +46,7 @@ public:
   { return enthalpy_(temperature, amount); }
 
 private:
-  fluxion::Bound<decltype(mixture_enthalpy), double, 1> enthalpy_;
+  fluxion::Bound<decltype(mixture_enthalpy), std::span<const double, components>> enthalpy_;
 };
 
 // Stands in for a file: heat capacities of N2, O2 and CO2, in J/(mol K)

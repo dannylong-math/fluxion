@@ -80,7 +80,7 @@ public:
   /// @param first The first number.
   /// @param stride The distance between two components, counted in numbers, at least 1.
   /// @throws std::invalid_argument if `stride` is 0.
-  constexpr StridedView([[maybe_unused]] T *first, [[maybe_unused]] std::size_t stride)
+  explicit constexpr StridedView([[maybe_unused]] T *first, [[maybe_unused]] std::size_t stride)
   {
     std::abort();// STUB(#12)
   }
@@ -209,7 +209,7 @@ public:
   /// @param data The entry in row 0 and column 0.
   /// @param strides The distances between the rows and between the columns.
   /// @throws std::invalid_argument if a distance is 0.
-  constexpr MatrixView([[maybe_unused]] T *data, [[maybe_unused]] Strides strides)
+  explicit constexpr MatrixView([[maybe_unused]] T *data, [[maybe_unused]] Strides strides)
     requires std::same_as<Layout, strided>
   {
     std::abort();// STUB(#12)

@@ -804,20 +804,28 @@ namespace detail {
 /// makes it.
 ///
 /// It is called like the function, with the remaining arguments, and has `into`
-/// too. It holds the values that it needs, of the number type `Number`, or the
-/// bound integers themselves if `Number` is `void`. So it is as large as they are,
-/// and it refers to no data of the caller but tables. It can be copied, and its
-/// calls may run at the same time in several threads.
+/// too. Its type records the types of the bound arguments, `Fixed`, as `bind`
+/// received them. So it is known while compiling what it holds, and `Bound` names
+/// the type from them.
 ///
-/// A call computes in the type that `Number` and its own arguments choose
-/// together, as if all arguments were passed to the function: the values that it
+/// **It holds copies of the values that it needs**, not the views that it was
+/// given: numbers in the number type that the bound arguments chose, and bound
+/// integers in their own types, exactly. So it is as large as they are. **A bound
+/// table is referred to**, not copied, as everywhere: the table must outlive the
+/// bound function. Declare it `static constexpr` or at namespace scope. A local
+/// `constexpr Table` that is not `static` is gone at the end of its scope, also
+/// if a bound function that refers to it is returned from there. A bound function
+/// refers to no other data of the caller. It can be copied, and its calls may run
+/// at the same time in several threads.
+///
+/// A call computes in the type that the bound arguments and its own arguments
+/// choose together, as if all were passed to the function: the values that it
 /// holds are converted to that type. So parameters bound as `double` can be used
 /// with `float`, which computes in `double`, or with a SIMD type of `double`, which
-/// computes in that SIMD type. If only integers and tables are bound, `Number` is
-/// `void`, and the remaining arguments choose alone, as integers do in any call.
+/// computes in that SIMD type. If only integers and tables are bound, the
+/// remaining arguments choose alone, as integers do in any call.
 ///
-/// It cannot be inserted into a formula, because it holds numbers. To use one in
-/// a class, name its type with `Bound`.
+/// It cannot be inserted into a formula, because it holds numbers.
 ///
 /// @code
 /// const auto enthalpy_at = enthalpy.bind(heat_capacity);  // a BoundFunction
@@ -825,9 +833,8 @@ namespace detail {
 /// @endcode
 ///
 /// @tparam F The `Function`.
-/// @tparam Number The number type that the bound arguments chose, or `void` if they are only integers and tables.
-/// @tparam Count The number of arguments that are fixed.
-template<class F, class Number, std::size_t Count> class BoundFunction;
+/// @tparam Fixed The types of the bound arguments, without `const` and references, as `bind` deduces them.
+template<class F, class... Fixed> class BoundFunction;
 
 /// @brief A function made from a formula. Create it with `function()`.
 ///
@@ -953,7 +960,8 @@ public:
     if constexpr (Formula::matrices) {
       std::abort();// STUB(#17)
     }
-    if constexpr (detail::Results<typename Formula::Result>::parts::size > 1) {
+    // A result is a formula or a std::tuple of them, also of one
+    if constexpr (!detail::formula<typename Formula::Result>) {
       std::abort();// STUB(#16)
     }
     if constexpr (detail::vector_symbol<typename Formula::Result>) {
@@ -1010,9 +1018,14 @@ public:
   ///
   /// **The values are copied.** The result holds the numbers that it needs, so the
   /// data that a view refers to may change or be gone afterwards, without effect on
-  /// it. A table is referred to, as everywhere, and a temporary one does not compile.
-  /// The size of the result is known while compiling; for large data, put it on the
+  /// it. **A table is referred to**, as everywhere, so it must outlive the result:
+  /// declare it `static constexpr` or at namespace scope, not as a local `constexpr`
+  /// of a scope that the result leaves. A temporary table does not compile. The
+  /// size of the result is known while compiling; for large data, put it on the
   /// heap yourself.
+  ///
+  /// The type of the result, a `BoundFunction`, records the types of `args`, and
+  /// `Bound` names it.
   ///
   /// **The number type.** The bound arguments choose one among themselves, as for
   /// `operator()`, and the work that depends only on them is done in it. A call of
@@ -1037,8 +1050,7 @@ public:
   /// @return The function of the remaining arguments.
   template<class... Args>
     requires(sizeof...(Args) != 0) && detail::takes_data_at<Lambda, void, 0, Args...>
-  [[nodiscard]] constexpr BoundFunction<Function, detail::BoundNumber<Args...>, sizeof...(Args)> bind(
-    [[maybe_unused]] const Args &...args) const
+  [[nodiscard]] constexpr BoundFunction<Function, Args...> bind([[maybe_unused]] const Args &...args) const
   {
     static_cast<void>(lambda_);
     std::abort();// STUB(#31)
@@ -1091,7 +1103,8 @@ public:
     if constexpr (Formula::matrices) {
       std::abort();// STUB(#17)
     }
-    if constexpr (detail::Results<typename Formula::Result>::parts::size > 1) {
+    // A result is a formula or a std::tuple of them, also of one
+    if constexpr (!detail::formula<typename Formula::Result>) {
       std::abort();// STUB(#16)
     }
     if constexpr (detail::vector_symbol<typename Formula::Result>) {
@@ -1113,24 +1126,27 @@ private:
   [[no_unique_address]] Lambda lambda_;
 };
 
-/// @brief The function of the remaining arguments that `f.bind(...)` returns.
+/// @brief The type of the function of the remaining arguments that `f.bind(args...)` returns, for `args` of the
+/// types `Args`.
 ///
-/// `decltype` gives a `const` type for a `constexpr` function, and `Bound` removes
-/// the `const`, so that the type is the one that `bind` returns.
+/// It is the `BoundFunction` that records them, so a class can hold one without
+/// knowing what it records. Name the types of the arguments that the class binds,
+/// such as the view that its constructor receives. A call of `bind` that does not
+/// compile has no such type.
 ///
 /// @code
 /// class Mixture
 /// {
-///   fluxion::Bound<decltype(enthalpy), double, 1> enthalpy_;  // with the heat capacities bound
+///   fluxion::Bound<decltype(enthalpy), std::span<const double, 3>> enthalpy_;  // with the heat capacities bound
 /// public:
 ///   explicit Mixture(std::span<const double, 3> heat_capacity) : enthalpy_{ enthalpy.bind(heat_capacity) } {}
 /// };
 /// @endcode
 ///
 /// @tparam F The type of the function, also `const`, as `decltype` gives it for a `constexpr` variable.
-/// @tparam Number The number type that the bound arguments chose, or `void` if they are only integers and tables.
-/// @tparam Count The number of bound arguments, at most the number of arguments of the function.
-template<class F, class Number, std::size_t Count> using Bound = BoundFunction<std::remove_cv_t<F>, Number, Count>;
+/// @tparam Args The types of the bound arguments, without `const` and references.
+template<class F, class... Args>
+using Bound = decltype(std::declval<const F &>().bind(std::declval<const Args &>()...));
 
 /// @brief The definition of `BoundFunction` for a `Function`.
 ///
@@ -1140,28 +1156,30 @@ template<class F, class Number, std::size_t Count> using Bound = BoundFunction<s
 /// enthalpy_at.into(300.0, amounts, result);
 /// @endcode
 ///
-/// It exists only for at most as many fixed arguments as the function has, so a
-/// larger `Count` names an incomplete type.
+/// It exists only for types that `bind` takes, so other types, or more of them
+/// than the function has arguments, name an incomplete type.
 ///
 /// @tparam Lambda The type of the lambda of the function.
 /// @tparam Settings The options of the function.
-/// @tparam Number The number type that the bound arguments chose, or `void` if they are only integers and tables.
-/// @tparam Count The number of arguments that are fixed.
-template<class Lambda, Options Settings, class Number, std::size_t Count>
-  requires(Count <= detail::SignatureOf<Lambda>::size)
-class BoundFunction<Function<Lambda, Settings>, Number, Count>
+/// @tparam Fixed The types of the bound arguments.
+template<class Lambda, Options Settings, class... Fixed>
+  requires detail::takes_data_at<Lambda, void, 0, Fixed...>
+class BoundFunction<Function<Lambda, Settings>, Fixed...>
 {
+  // The number type that the bound arguments chose, or void if they are only integers and tables
+  using Number = detail::BoundNumber<Fixed...>;
+
 public:
   /// @brief Evaluates the formula with the bound arguments and these.
   ///
   /// The arguments are the same as for `Function::operator()`. The call computes in
-  /// the type that they and `Number` choose together, as `Function::bind`
+  /// the type that they and the bound arguments choose together, as `Function::bind`
   /// describes. Only the work that depends on them is left.
   /// @param args One argument for each remaining parameter of the lambda that is not an `Index`.
   /// @return The values, in the type that they were computed in.
   template<class... Args>
-    requires detail::takes_data_at<Lambda, Number, Count, Args...>
-             && (Count + sizeof...(Args) == detail::SignatureOf<Lambda>::size)
+    requires detail::takes_data_at<Lambda, Number, sizeof...(Fixed), Args...>
+             && (sizeof...(Fixed) + sizeof...(Args) == detail::SignatureOf<Lambda>::size)
   [[nodiscard]] constexpr detail::Evaluated<Lambda, detail::CallNumber<Number, Args...>> operator()(
     [[maybe_unused]] const Args &...args) const
   {
@@ -1176,7 +1194,7 @@ public:
   /// @param args One argument for each remaining parameter of the lambda that is
   /// not an `Index`, then one output for each result.
   template<class... Args>
-    requires detail::writes<Lambda, Number, Count, Args...>
+    requires detail::writes<Lambda, Number, sizeof...(Fixed), Args...>
   constexpr void into(Args &&...args) const
   {
     static_cast<void>(std::forward_as_tuple(*this, std::forward<Args>(args)...));
